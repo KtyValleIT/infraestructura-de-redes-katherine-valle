@@ -16,6 +16,8 @@ interface S {
   setExplosion: (n: number) => void; setNivel: (n: number) => void; setTraza: (id: string | null) => void
   corregirRecorrido: (cableId: string) => void; cambiarModelo: (devId: string, modeloId: string) => void
   togglePresent: () => void
+  wifiOp: number; setWifiOp: (n: number) => void
+  ver3d: number[]; setVer3d: (n: number[]) => void
   capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
   past: Proyecto[]; future: Proyecto[]; undo: () => void; redo: () => void; moverRack: (id: string, x: number, z: number) => void
   fallas: Fallas; toggleOff: (id: string) => void; toggleCut: (id: string) => void; setApagon: (v: boolean) => void; limpiarFallas: () => void
@@ -40,6 +42,8 @@ export const useStore = create<S>((set, get) => ({
   }),
   cambiarModelo: (devId, modeloId) => set(s => hist(s, { ...s.p, dispositivos: s.p.dispositivos.map(d => (d.id === devId ? { ...d, modeloId } : d)) })),
   togglePresent: () => set({ presentacion: !get().presentacion }),
+  wifiOp: Math.min(2, Math.max(0.1, +(qs.get('wifi') ?? 1))), setWifiOp: n => set({ wifiOp: n }),
+  ver3d: [], setVer3d: n => set({ ver3d: n }),
   capturas: [],
   capturar: () => { const c = document.querySelector('.main canvas') as HTMLCanvasElement | null; if (!c) return false
     try { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d')!; g.fillStyle = '#F5F2EB'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); const url = o.toDataURL('image/jpeg', 0.85); set(s => ({ capturas: [...s.capturas, url].slice(-6) })); return true } catch { return false } },

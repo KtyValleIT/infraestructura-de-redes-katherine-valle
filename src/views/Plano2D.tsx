@@ -32,7 +32,7 @@ const Sala = ({ x, z, t, a }: { x: number; z: number; t: string; a: number }) =>
 </g>
 
 export default function Plano2D() {
-  const { p, piso, select, sel, capas, capa, setPiso } = useStore()
+  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp } = useStore()
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   const sim = useSim(), al = useAlertas()
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1)
@@ -52,6 +52,7 @@ export default function Plano2D() {
       {pisos.map(n => <button key={n} className={'btn' + (n === piso ? ' on' : '')} onClick={() => setPiso(n)}>Piso {n}</button>)}
       <button className={'btn' + (capas.cables ? ' on' : '')} onClick={() => capa('cables')}>Cables</button>
       <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}>WiFi</button>
+      <label style={{ fontSize: 12, alignSelf: 'center', opacity: capas.wifi ? 1 : 0.4 }}>Intensidad WiFi <input type="range" min={0.1} max={2} step={0.1} value={wifiOp} disabled={!capas.wifi} onChange={e => setWifiOp(+e.target.value)} style={{ width: 80 }} /></label>
       <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}>Etiquetas</button>
     </div>
     <svg viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{ background: '#F5F2EB', marginTop: 56, borderRadius: 8, maxWidth: VW * 1.4 }}>
@@ -95,7 +96,7 @@ export default function Plano2D() {
         <Puerta x={10} z={D} w={1.6} />
         <VentanaH x={11} z={0} w={3} />{<VentanaH x={19} z={0} w={3.5} />}<VentanaV x={W} z={5} h={3} /><VentanaV x={W} z={9.5} h={2.5} /><VentanaV x={0} z={7} h={3} />
         {/* cobertura WiFi */}
-        {capas.wifi && fin.filter(d => tipoDe(d) === 'ap').map(d => [8.25, 5.5, 3.3].map((r, i) => <circle key={d.id + i} cx={d.x * S} cy={d.z * S} r={r * S} fill="url(#wifi)" opacity={0.55 + i * 0.1} pointerEvents="none" />))}
+        {capas.wifi && fin.filter(d => tipoDe(d) === 'ap').map(d => [8.25, 5.5, 3.3].map((r, i) => <circle key={d.id + i} cx={d.x * S} cy={d.z * S} r={r * S} fill="url(#wifi)" opacity={Math.min(1, (0.3 + i * 0.05) * wifiOp)} pointerEvents="none" />))}
         {/* conos de cámaras */}
         {fin.filter(d => tipoDe(d) === 'camara').map(d => <polygon key={d.id} points={`${d.x * S},${d.z * S} ${(d.x - 1.4) * S},${(d.z - 2.8) * S} ${(d.x + 1.4) * S},${(d.z - 2.8) * S}`} fill="#C46B49" opacity={0.1} pointerEvents="none" />)}
         {/* cables */}

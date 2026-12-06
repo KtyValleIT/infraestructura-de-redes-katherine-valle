@@ -72,7 +72,7 @@ function Presentacion() {
     <button className="btn" onClick={() => { st.togglePresent(); document.fullscreenElement && document.exitFullscreen() }}>Salir</button></div>
 }
 export default function App() {
-  const { capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
+  const { ver3d, setVer3d, wifiOp, setWifiOp, capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
   const [col, setCol] = useState(false), [msgCap, setMsgCap] = useState('')
   useEffect(() => { const k = (e: KeyboardEvent) => { if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
     if (e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() } else if (e.key === 'y') { e.preventDefault(); redo() } }
@@ -92,9 +92,15 @@ export default function App() {
       {vv === 'resumen' && <Resumen />}{vv === 'etiquetas' && <Etiquetas />}{vv === 'plan' && <Plan />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
       {es3d && <>
         <div className="float">
+          <span style={{ fontSize: 11, opacity: 0.6 }}>Zoom:</span>
           {['Edificio', 'Piso', 'Sala telecom.', 'Rack', 'Puerto'].map((t, i) => <button key={t} className={'btn' + (nivel === i + 1 ? ' on' : '')} onClick={() => setNivel(i + 1)}>{i + 1}·{t}</button>)}
+          {(() => { const N = Math.max(...p.dispositivos.map(d => d.piso), 1), todos = Array.from({ length: N }, (_, i) => i + 1), sel3 = ver3d.length ? ver3d : todos
+            const tog = (n: number) => { const x = sel3.includes(n) ? sel3.filter(v => v !== n) : [...sel3, n].sort(); setVer3d(x.length === 0 || x.length === N ? [] : x) }
+            return <><span style={{ fontSize: 11, opacity: 0.6, marginLeft: 6 }}>Mostrar:</span><button className={'btn' + (!ver3d.length ? ' on' : '')} title="Mostrar todo el edificio" onClick={() => setVer3d([])}>Todos</button>
+              {todos.map(n => <button key={n} className={'btn' + (ver3d.length && ver3d.includes(n) ? ' on' : '')} title="Activar/desactivar este piso (puedes combinar)" onClick={() => ver3d.length ? tog(n) : setVer3d([n])}>Piso {n}</button>)}</> })()}
           <button className={'btn' + (capas.cables ? ' on' : '')} onClick={() => capa('cables')}><Cable size={12} /> Cables</button>
           <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}><Wifi size={12} /> WiFi</button>
+          <label style={{ fontSize: 12, opacity: capas.wifi ? 1 : 0.4 }} title="Intensidad visual de la cobertura WiFi estimada"><Wifi size={12} /> Intensidad <input type="range" min={0.1} max={2} step={0.1} value={wifiOp} disabled={!capas.wifi} onChange={e => setWifiOp(+e.target.value)} style={{ width: 80 }} /></label>
           <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}><Tag size={12} /> Etiquetas</button>
           <button className={'btn' + (capas.xray ? ' on' : '')} onClick={() => capa('xray')}><ScanEye size={12} /> Rayos X</button>
           <button className={'btn' + (capas.auditoria ? ' on' : '')} onClick={() => capa('auditoria')}><ShieldCheck size={12} /> Solo auditoría</button>

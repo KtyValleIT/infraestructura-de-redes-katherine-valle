@@ -46,6 +46,24 @@ function Rig() {
   })
   return <OrbitControls ref={c} makeDefault enableDamping dampingFactor={0.12} zoomSpeed={1.1} minDistance={0.25} maxDistance={90} maxPolarAngle={Math.PI / 2.05} />
 }
+/** Cobertura WiFi ESTIMADA (radial idealizada): mapa de calor en el piso + anillos + cúpula truncada al piso. Se dibuja dentro del grupo del AP (x,z locales = 0). */
+const WIFI = '#4FAE84', WIFI_OSC = '#2F7F5B'
+let _tex: THREE.CanvasTexture | null = null
+const wifiTex = () => {
+  if (_tex) return _tex
+  const c = document.createElement('canvas'); c.width = c.height = 256
+  const g = c.getContext('2d')!, gr = g.createRadialGradient(128, 128, 0, 128, 128, 128)
+  gr.addColorStop(0, 'rgba(79,174,132,0.85)'); gr.addColorStop(0.5, 'rgba(79,174,132,0.42)'); gr.addColorStop(1, 'rgba(79,174,132,0)')
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256); _tex = new THREE.CanvasTexture(c); return _tex
+}
+const ALTO_AP = 2.85
+function Cobertura() {
+  const R = 8.25, tex = useMemo(wifiTex, []), k = useStore(s => s.wifiOp), c1 = Math.min(1, k * 0.55)
+  return <group>
+    <mesh position={[0, 0.03 - 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[R * 2, R * 2]} /><meshBasicMaterial map={tex} transparent opacity={c1} depthWrite={false} /></mesh>
+    {[R, R * 0.55].map((r, i) => <mesh key={r} position={[0, ALTO_AP, 0]} scale={[1, ALTO_AP / r, 1]} raycast={() => null}><sphereGeometry args={[r, 48, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshBasicMaterial color={WIFI} transparent opacity={Math.min(0.35, (i ? 0.08 : 0.045) * k)} side={THREE.DoubleSide} depthWrite={false} /></mesh>)}
+  </group>
+}
 const Muro = ({ a, b, h = H, op, vidrio }: { a: [number, number]; b: [number, number]; h?: number; op: number; vidrio?: boolean }) => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
   return <mesh position={[(a[0] + b[0]) / 2, h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow>
@@ -74,8 +92,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
         {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#B3321F" /></mesh>}
         {capas.etiquetas && <Html position={[0, 1.4, 0]} center distanceFactor={14}><div style={{ fontSize: 10, background: '#FAF9F6', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></Html>}
-        {ap && capas.wifi && [8, 15].map((r, i) => <mesh key={r} position={[0, 2.85, 0]}><sphereGeometry args={[r * 0.55, 24, 16]} />
-          <meshBasicMaterial color="#849580" transparent opacity={i ? 0.025 : 0.05} depthWrite={false} /></mesh>)}
+        {ap && capas.wifi && <Cobertura />}
       </group>
     })}
   </group>
@@ -97,10 +114,10 @@ function Pulso({ pts }: { pts: THREE.Vector3[] }) {
   return <mesh ref={ref}><sphereGeometry args={[0.12]} /><meshBasicMaterial color="#fff6c0" /></mesh>
 }
 function Cables({ p }: { p: Proyecto }) {
-  const { explosion, capas, sel, traza, select } = useStore()
+  const { explosion, capas, sel, traza, select, ver3d } = useStore()
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   if (!capas.cables) return null
-  return <>{p.cables.filter(c => !capas.auditoria || bad.has(c.id)).map(c => {
+  return <>{p.cables.filter(c => !capas.auditoria || bad.has(c.id)).filter(c => !ver3d.length || [c.origen, c.destino].every(i => ver3d.includes(p.dispositivos.find(d => d.id === i)?.piso ?? 0))).map(c => {
     const pa = p.dispositivos.find(d => d.id === c.origen)!, pb = p.dispositivos.find(d => d.id === c.destino)!
     const pts = c.ruta.map((q, i) => { const piso = i < 4 ? pa.piso : pb.piso; const yy = q[1] - (piso - 1) * H; return new THREE.Vector3(q[0], yy + yPiso(i < 4 ? pa.piso : pb.piso, explosion), q[2]) })
     const hot = sel === c.id || traza === c.origen
@@ -147,14 +164,14 @@ function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; se
 }
 export default function Scene3D() {
   const p = useStore(s => s.p), piso = useStore(s => s.piso), n0 = nivelCam(useStore.getState().nivel)
-  const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion)
+  const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion), ver3d = useStore(s => s.ver3d)
   // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
-  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5)
+  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
   return <Canvas shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F5F2EB' }}>
     <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
     <mesh position={[12, -0.2, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[120, 120]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
-    <Rack p={p} /><Cables p={p} /><Rig />
+    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Rig />
     <Html position={[0, 0, 0]}><span /></Html>
   </Canvas>
 }
