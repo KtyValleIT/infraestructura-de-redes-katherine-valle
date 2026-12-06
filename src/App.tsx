@@ -1,0 +1,98 @@
+import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye } from 'lucide-react'
+import { Component, useEffect, useState, type ReactNode } from 'react'
+import { useStore, type Vista } from './store'
+import { validar, resumen } from './engine/validate'
+import { modelo, CATALOGO } from './engine/catalog'
+import { trazarConexion } from './engine/simulacion'
+import { useSim } from './views/useSim'
+import { largoPermanente, largoCanal, metricasRack, poeDemandaSwitch } from './engine/calc'
+import Scene3D from './views/Scene3D'
+import Plano2D from './views/Plano2D'
+import { Topologia, Comparador, PASOS } from './views/Extra'
+import Requerimientos from './views/Requerimientos'
+import Simulacion from './views/Simulacion'
+import Informes from './views/Informes'
+import { Resumen, Auditoria, Presupuesto, Inventario, Pill } from './views/Paginas'
+
+class Aislar extends Component<{ children: ReactNode }, { err: boolean }> {
+  state = { err: false }
+  static getDerivedStateFromError() { return { err: true } }
+  render() { return this.state.err ? <div className="pad"><h3>El visor 3D no pudo iniciar</h3><p>WebGL no está disponible en este navegador/entorno. Los módulos de ingeniería, auditoría, presupuesto e inventario siguen operativos; el plano 2D es la vista alternativa.</p></div> : this.props.children }
+}
+const NAV: [string, [Vista, string, any][]][] = [
+  ['Proyecto', [['resumen', 'Resumen', Home], ['requerimientos', 'Requerimientos', ClipboardList]]],
+  ['Diseño', [['plano', 'Plano 2D', Map], ['3d', 'Entorno 3D', Box], ['rack', 'Racks', Server], ['topologia', 'Topología lógica', Network]]],
+  ['Ingeniería', [['comparador', 'Comparar equipos', Scale], ['simulacion', 'Simulación de fallos', Zap], ['auditoria', 'Normativas y auditoría', ShieldCheck]]],
+  ['Gestión', [['presupuesto', 'Presupuesto', Wallet], ['inventario', 'Inventario', Package], ['informes', 'Informes PDF', FileText]]],
+]
+function Inspector() {
+  const { sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar } = useStore()
+  const sim = useSim()
+  if (!sel) return null
+  const hs = validar(p)
+  const rack = p.racks.find(r => r.id === sel), cab = p.cables.find(c => c.id === sel), dev = p.dispositivos.find(d => d.id === sel)
+  const portM = sel.match(/^(.*)-p(\d+)$/)
+  const K = ({ a, b }: { a: string; b: any }) => <div className="k"><span>{a}</span><span>{b}</span></div>
+  return <aside className="insp"><button className="btn" style={{ float: 'right' }} onClick={() => select(null)}>×</button>
+    {portM && <><h3>Puerto {sel}</h3><K a="Dispositivo" b={portM[1]} /><K a="Estado de enlace" b={Number(portM[2]) <= p.cables.filter(c => c.destino === portM[1]).length ? 'Activo (simulado)' : 'Sin conexión'} /><K a="Cable" b={p.cables.filter(c => c.destino === portM[1])[Number(portM[2]) - 1]?.id ?? '—'} /><K a="VLAN / modo" b="access (según dispositivo final)" /></>}
+    {(rack || dev) && !cab && <button className="btn" style={{ marginBottom: 8 }} onClick={() => localizar(sel)}>Localizar en 3D</button>}
+    {rack && (() => { const m = metricasRack(p, rack); return <><h3>{rack.id}</h3><K a="Ocupación" b={`${m.uOcupadas}/${rack.uTotal} U (${(m.ocupacion * 100).toFixed(0)}%)`} /><K a="Peso" b={`${m.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><K a="Consumo (propio+PoE)" b={`${m.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${m.btuh.toFixed(0)} BTU/h`} /><K a="Puertos" b={`${m.usados}/${m.puertos}`} /><div className="note">Valores calculados desde el inventario del proyecto.</div></> })()}
+    {cab && <><h3>{cab.id}</h3><K a="Medio" b={cab.medio} /><K a="Origen → destino" b={`${cab.origen} → ${cab.destino}`} /><K a="Enlace permanente" b={largoPermanente(cab).toFixed(1) + ' m (≤90)'} /><K a="Canal" b={largoCanal(cab).toFixed(1) + ' m (≤100)'} />
+      {hs.filter(h => h.elemento === cab.id).map(h => <div key={h.codigo} style={{ margin: '8px 0' }}><Pill e={h.estado} /> <small>{h.explicacion}</small></div>)}
+      <button className="btn" onClick={() => localizar(sel)}>Localizar en 3D</button>{' '}
+      <button className="btn p" onClick={() => corregirRecorrido(cab.id)}>Optimizar recorrido y revalidar</button>{' '}
+      <button className="btn" onClick={() => setTraza(traza === cab.origen ? null : cab.origen)}>Rastrear conexión</button>
+      <div className="note">Colores = convención gráfica del programa, no estándar. Pulsos = simulación del modelo, no tráfico real.</div></>}
+    {dev && (() => { const m = dev.modeloId ? modelo(dev.modeloId) : null; return <><h3>{dev.id}</h3><K a="Modelo" b={m ? `${m.fabricante} ${m.modelo}` : 'Equipo final'} />
+      {m && <><K a="U / peso" b={`${m.u} U · ${m.pesoKg} kg`} /><K a="Precio" b={`$${m.precioCLPNeto.toLocaleString('es-CL')} (${m.precioOrigen})`} /><K a="Verificado" b={m.verificado ? 'sí' : 'No — pendiente'} />
+        {m.categoria === 'switch' && <><K a="PoE" b={`${poeDemandaSwitch(p, dev.id)} / ${m.poeBudgetW} W`} /><label className="note">Sustituir modelo:<br /><select onChange={e => cambiarModelo(dev.id, e.target.value)} value={dev.modeloId}>{CATALOGO.filter(x => x.categoria === 'switch').map(x => <option key={x.id} value={x.id}>{x.fabricante} {x.modelo}</option>)}</select></label></>}</>}
+      {dev.ip && <K a="IP / VLAN" b={`${dev.ip}/${dev.prefijo} · ${dev.vlan}`} />}
+      {(() => { const t = trazarConexion(p, dev.id); return t && <div className="note"><b>Cadena:</b> {t.pasos.join(' → ')}<br />Canal {t.canal.toFixed(1)} m · estado: {sim.estado[dev.id] ?? '—'}</div> })()}
+      {p.cables.some(c => c.origen === dev.id) && <button className="btn" onClick={() => setTraza(traza === dev.id ? null : dev.id)}>Rastrear conexión</button>}</> })()}
+  </aside>
+}
+function Presentacion() {
+  const st = useStore(); const [pausa, setPausa] = useState(false)
+  const ir = (n: number) => { const i = Math.max(0, Math.min(PASOS.length - 1, n)); const s = PASOS[i]; st.setPaso(i); st.setVista(s.vista)
+    if (s.nivel) st.setNivel(s.nivel); if (s.ex !== undefined) st.setExplosion(s.ex)
+    if (s.capas) for (const [k, v] of Object.entries(s.capas)) if ((st.capas as any)[k] !== v) st.capa(k as any) }
+  useEffect(() => { ir(0) }, [])
+  useEffect(() => { if (pausa) return; const t = setTimeout(() => st.paso < PASOS.length - 1 && ir(st.paso + 1), 7000); return () => clearTimeout(t) }, [st.paso, pausa])
+  const s = PASOS[st.paso]
+  return <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 60, background: '#252923', color: '#F5F2EB', padding: '14px 24px', display: 'flex', gap: 16, alignItems: 'center' }}>
+    <button className="btn" onClick={() => ir(st.paso - 1)}><ChevronLeft size={14} /></button>
+    <button className="btn" onClick={() => setPausa(!pausa)}>{pausa ? <Play size={14} /> : <Pause size={14} />}</button>
+    <button className="btn" onClick={() => ir(st.paso + 1)}><ChevronRight size={14} /></button>
+    <div style={{ flex: 1 }}><b>{st.paso + 1}/{PASOS.length} · {s.t}</b><div style={{ fontSize: 12, opacity: .8 }}>{s.d}</div></div>
+    <button className="btn" onClick={() => { st.togglePresent(); document.fullscreenElement && document.exitFullscreen() }}>Salir</button></div>
+}
+export default function App() {
+  const { vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
+  const [col, setCol] = useState(false)
+  const r = resumen(validar(p))
+  const es3d = vista === '3d' || vista === 'rack'
+  const vv = vista === 'rack' ? '3d' : vista
+  return <div className={'app' + (sel ? '' : ' nosel')}>
+    <header className="top"><div className="logo"><Box size={20} color="#C46B49" />NEXORA</div><span>{p.nombre}</span><span className="sp" />
+      <span className="tag">{r.criticos ? `${r.criticos} críticos` : 'Sin críticos'} · {r.no} no cumplen · {r.adv} adv.</span>
+      <button className="btn" onClick={() => setVista('informes')}>Exportar PDF</button>
+      <button className="btn p" onClick={() => { togglePresent(); document.documentElement.requestFullscreen?.().catch(() => {}) }}><Presentation size={14} /> Presentar</button></header>
+    <nav className={'side' + (col ? ' c' : '')}><button className="nav" onClick={() => setCol(!col)}><PanelLeft size={18} />{!col && 'Contraer'}</button>
+      {NAV.map(([g, items]) => <div key={g}><h6>{col ? '' : g}</h6>{items.map(([id, t, I]) => <button key={id} className={'nav' + (vista === id ? ' on' : '')} onClick={() => { setVista(id); if (id === 'rack') setNivel(4) }}><I size={18} />{!col && t}</button>)}</div>)}</nav>
+    <main className="main">
+      {vv === 'resumen' && <Resumen />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
+      {es3d && <>
+        <div className="float">
+          {['Edificio', 'Piso', 'Sala telecom.', 'Rack', 'Puerto'].map((t, i) => <button key={t} className={'btn' + (nivel === i + 1 ? ' on' : '')} onClick={() => setNivel(i + 1)}>{i + 1}·{t}</button>)}
+          <button className={'btn' + (capas.cables ? ' on' : '')} onClick={() => capa('cables')}><Cable size={12} /> Cables</button>
+          <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}><Wifi size={12} /> WiFi</button>
+          <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}><Tag size={12} /> Etiquetas</button>
+          <button className={'btn' + (capas.xray ? ' on' : '')} onClick={() => capa('xray')}><ScanEye size={12} /> Rayos X</button>
+          <button className={'btn' + (capas.auditoria ? ' on' : '')} onClick={() => capa('auditoria')}><ShieldCheck size={12} /> Solo auditoría</button>
+          <label style={{ fontSize: 12 }}><Layers size={12} /> Explosión <input type="range" min={0} max={1} step={0.05} value={explosion} onChange={e => setExplosion(+e.target.value)} /></label></div>
+        <div style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
+      {presentacion && <Presentacion />}
+    </main>
+    <Inspector />
+  </div>
+}

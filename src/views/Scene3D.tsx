@@ -1,0 +1,139 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls, Line, Html } from '@react-three/drei'
+import { useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { useStore } from '../store'
+import { validar } from '../engine/validate'
+import { modelo } from '../engine/catalog'
+import { poeDemandaSwitch } from '../engine/calc'
+import { ledsSwitch } from '../engine/simulacion'
+import { useSim } from './useSim'
+import { yPiso } from './foco'
+import type { Cable, Proyecto } from '../engine/types'
+
+const W = 24, D = 14, H = 3, UH = 0.04445
+export const COLOR: Record<string, string> = { cat5e: '#A39E94', cat6: '#C46B49', cat6a: '#849580', smf: '#D5BD91', mmf: '#9A8CC4', power: '#6B7F8C' }
+
+// Presets de cámara reutilizables: 5 niveles de zoom sobre la MISMA escena.
+const NIVELES = [
+  { pos: [34, 26, 34], tgt: [12, 3, 7] }, { pos: [20, 14, 26], tgt: [12, 1.5, 7] },
+  { pos: [6, 3.2, 8], tgt: [2, 1.2, 2] }, { pos: [2.2, 1.5, 3.4], tgt: [2, 0.7, 2] }, { pos: [2.1, 0.78, 2.7], tgt: [2, 0.55, 2] },
+]
+function Rig() {
+  const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco); const { camera } = useThree(); const c = useRef<any>(null)
+  useFrame(() => {
+    const n = foco ?? NIVELES[nivel - 1]; camera.position.lerp(new THREE.Vector3(...(n.pos as [number, number, number])), 0.06)
+    if (c.current) { c.current.target.lerp(new THREE.Vector3(...(n.tgt as [number, number, number])), 0.06); c.current.update() }
+  })
+  return <OrbitControls ref={c} makeDefault maxPolarAngle={Math.PI / 2.05} />
+}
+const Muro = ({ a, b, h = H, op }: { a: [number, number]; b: [number, number]; h?: number; op: number }) => {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
+  return <mesh position={[(a[0] + b[0]) / 2, h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow>
+    <boxGeometry args={[L, h, 0.15]} /><meshStandardMaterial color="#F5F2EB" transparent opacity={op} /></mesh>
+}
+function Piso({ n, p }: { n: number; p: Proyecto }) {
+  const { explosion, capas, piso, select } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
+  const op = capas.xray || capas.auditoria ? 0.15 : 1
+  const al = useAlertas()
+  const devs = p.dispositivos.filter(d => d.piso === n && !d.rackId && (!capas.auditoria || al[d.id]))
+  return <group position={[0, y, 0]}>
+    <mesh position={[W / 2, -0.05, D / 2]} receiveShadow><boxGeometry args={[W, 0.1, D]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
+    <Muro a={[0, 0]} b={[W, 0]} op={op} /><Muro a={[W, 0]} b={[W, D]} op={op} /><Muro a={[W, D]} b={[0, D]} op={op} /><Muro a={[0, D]} b={[0, 0]} op={op} />
+    <Muro a={[0, 4.5]} b={[4.5, 4.5]} op={op} /><Muro a={[4.5, 0]} b={[4.5, 4.5]} op={op} />
+    {n !== piso && <></>}
+    {devs.map(d => {
+      const m = d.modeloId ? modelo(d.modeloId) : null
+      const ap = m?.categoria === 'ap'
+      return <group key={d.id} position={[d.x, 0, d.z]} onClick={e => { e.stopPropagation(); select(d.id) }}>
+        {!ap && !d.id.includes('CAM') && <>
+          <mesh position={[0, 0.72, 0]} castShadow><boxGeometry args={[1.2, 0.05, 0.6]} /><meshStandardMaterial color="#E0C9A0" /></mesh>
+          <mesh position={[0, 0.95, -0.1]}><boxGeometry args={[0.5, 0.3, 0.03]} /><meshStandardMaterial color="#252923" /></mesh>
+          <mesh position={[0, 0.36, 0.55]}><boxGeometry args={[0.45, 0.05, 0.45]} /><meshStandardMaterial color="#849580" /></mesh></>}
+        {d.id.includes('CAM') && <mesh position={[0, 2.5, 0]}><cylinderGeometry args={[0.07, 0.1, 0.18]} /><meshStandardMaterial color="#252923" /></mesh>}
+        {ap && <mesh position={[0, 2.85, 0]}><cylinderGeometry args={[0.16, 0.16, 0.04]} /><meshStandardMaterial color="#FAF9F6" /></mesh>}
+        {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
+        {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#B3321F" /></mesh>}
+        {capas.etiquetas && <Html position={[0, 1.4, 0]} center distanceFactor={14}><div style={{ fontSize: 10, background: '#FAF9F6', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></Html>}
+        {ap && capas.wifi && [8, 12, 15].map((r, i) => <mesh key={r} position={[0, 2.85, 0]}><sphereGeometry args={[r * 0.55, 24, 16]} />
+          <meshBasicMaterial color="#849580" transparent opacity={0.06 + (2 - i) * 0.02} depthWrite={false} /></mesh>)}
+      </group>
+    })}
+  </group>
+}
+export const useAlertas = () => {
+  const p = useStore(s => s.p)
+  return useMemo(() => { const m: Record<string, { e: 'no_cumple' | 'advertencia'; txt: string }> = {}
+    validar(p).filter(h => h.estado === 'no_cumple' || h.estado === 'advertencia').forEach(h => {
+      const prev = m[h.elemento]; if (prev?.e === 'no_cumple' && h.estado !== 'no_cumple') return
+      m[h.elemento] = { e: h.estado as 'no_cumple' | 'advertencia', txt: `${h.estado === 'no_cumple' ? '✕' : '▲'} ${h.codigo}${h.calculado !== null && h.limite !== null ? ` ${h.calculado}/${h.limite} ${h.unidad}` : ''}` } })
+    return m }, [p])
+}
+const AL = { no_cumple: '#B3321F', advertencia: '#C98A12' }
+const Badge = ({ a, y = 0 }: { a?: { e: 'no_cumple' | 'advertencia'; txt: string }; y?: number }) => a ? <Html position={[0, y, 0]} center distanceFactor={6}><div style={{ background: AL[a.e], color: '#fff', fontSize: 10, padding: '1px 6px', borderRadius: 8, whiteSpace: 'nowrap', fontWeight: 700 }}>{a.txt}</div></Html> : null
+const cableColor = (c: Cable, bad: Set<string>) => (bad.has(c.id) ? '#B3321F' : COLOR[c.medio])
+function Pulso({ pts }: { pts: THREE.Vector3[] }) {
+  const ref = useRef<THREE.Mesh>(null); const curve = useMemo(() => new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), [pts])
+  useFrame(({ clock }) => ref.current?.position.copy(curve.getPoint((clock.elapsedTime * 0.25) % 1)))
+  return <mesh ref={ref}><sphereGeometry args={[0.12]} /><meshBasicMaterial color="#fff6c0" /></mesh>
+}
+function Cables({ p }: { p: Proyecto }) {
+  const { explosion, capas, sel, traza, select } = useStore()
+  const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
+  if (!capas.cables) return null
+  return <>{p.cables.filter(c => !capas.auditoria || bad.has(c.id)).map(c => {
+    const pa = p.dispositivos.find(d => d.id === c.origen)!, pb = p.dispositivos.find(d => d.id === c.destino)!
+    const pts = c.ruta.map((q, i) => { const piso = i < 4 ? pa.piso : pb.piso; const yy = q[1] - (piso - 1) * H; return new THREE.Vector3(q[0], yy + yPiso(i < 4 ? pa.piso : pb.piso, explosion), q[2]) })
+    const hot = sel === c.id || traza === c.origen
+    return <group key={c.id}>
+      <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : 1.4} onClick={e => { e.stopPropagation(); select(c.id) }} />
+      {traza === c.origen && <Pulso pts={pts} />}
+    </group>
+  })}</>
+}
+function Rack({ p }: { p: Proyecto }) {
+  const r = p.racks[0], { select, sel, explosion } = useStore(); const h = r.uTotal * UH, al = useAlertas()[r.id]
+  const ds = p.dispositivos.filter(d => d.rackId === r.id)
+  return <group position={[r.x, yPiso(r.piso, explosion), r.z]}>
+    <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); select(r.id) }}>
+      <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#252923'} transparent opacity={al ? 0.45 : 0.35} /></mesh>
+    <group position={[0, h + 0.2, 0]}><Badge a={al} /></group>
+    {Array.from({ length: r.uTotal }, (_, i) => <mesh key={i} position={[0.29, 0.05 + (i + 0.5) * UH, 0.33]}><boxGeometry args={[0.02, 0.002, 0.002]} /><meshBasicMaterial color="#D5BD91" /></mesh>)}
+    {ds.map(d => <Equipo key={d.id} d={d} p={p} sel={sel === d.id} />)}
+  </group>
+}
+function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; sel: boolean }) {
+  const m = modelo(d.modeloId), { select, fallas } = useStore(), sim = useSim()
+  const leds = m.categoria === 'switch' ? ledsSwitch(p, sim, fallas, d.id) : []
+  const encendido = sim.infraUp[d.id] ?? !fallas.off.includes(d.id), al = useAlertas()[d.id]; const hh = m.u * UH - 0.004
+  const y = 0.05 + ((d.uPos ?? 1) - 1) * UH + hh / 2
+  const col = m.categoria === 'ups' ? '#3b3f38' : m.categoria === 'patch' ? '#A39E94' : m.categoria === 'switch' ? '#E6D7C8' : '#C9C3B6'
+  const poe = m.categoria === 'switch' ? poeDemandaSwitch(p, d.id) : 0
+  const ports = (m.categoria === 'switch' || m.categoria === 'patch') ? m.puertos : 0
+  return <group position={[0, y, 0.33]}>
+    <mesh onClick={e => { e.stopPropagation(); select(d.id) }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel ? '#C46B49' : '#000'} emissiveIntensity={al ? 0.7 : sel ? 0.4 : 0} /></mesh>
+    <group position={[0, hh * 0.9 + 0.02, 0.3]}><Badge a={al} /></group>
+    {Array.from({ length: ports }, (_, i) => {
+      const row = i % 2, col2 = Math.floor(i / 2), x = -0.25 + col2 * (0.5 / Math.max(1, ports / 2)) * 1
+      const st = m.categoria === 'switch' ? leds[i] : 'off', used = st !== 'off' && st !== undefined
+      return <group key={i} position={[x, row ? -hh * 0.18 : hh * 0.12, 0.226]} onClick={e => { e.stopPropagation(); select(`${d.id}-p${i + 1}`) }}>
+        <mesh><boxGeometry args={[0.014, 0.011, 0.004]} /><meshStandardMaterial color="#111" /></mesh>
+        {m.categoria === 'switch' && <mesh position={[0, 0.009, 0.003]}><boxGeometry args={[0.004, 0.003, 0.002]} />
+          <meshStandardMaterial color={used ? (st === 'poe' ? '#E0A800' : '#2ecc71') : '#222'} emissive={used ? (st === 'poe' ? '#E0A800' : '#2ecc71') : '#000'} emissiveIntensity={used ? 2 : 0} /></mesh>}
+      </group>
+    })}
+    {m.categoria !== 'patch' && m.categoria !== 'organizador' && <mesh position={[-0.28, hh * 0.3, 0.226]}><boxGeometry args={[0.01, 0.01, 0.004]} /><meshStandardMaterial color={encendido ? '#2ecc71' : '#222'} emissive={encendido ? '#2ecc71' : '#000'} emissiveIntensity={encendido ? 2 : 0} /></mesh>}
+    <Html position={[0.36, 0, 0.25]} distanceFactor={4}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FAF9F6cc', padding: '0 3px' }}>{d.id}</div></Html>
+  </group>
+}
+export default function Scene3D() {
+  const p = useStore(s => s.p), piso = useStore(s => s.piso)
+  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1)
+  return <Canvas shadows camera={{ position: [34, 26, 34], fov: 40 }} style={{ background: '#F5F2EB' }}>
+    <ambientLight intensity={0.8} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
+    <mesh position={[12, -0.2, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[120, 120]} /><meshStandardMaterial color="#E6D7C8" /></mesh>
+    {pisos.map(n => <Piso key={n} n={n} p={p} />)}
+    <Rack p={p} /><Cables p={p} /><Rig />
+    <Html position={[0, 0, 0]}><span /></Html>
+  </Canvas>
+}

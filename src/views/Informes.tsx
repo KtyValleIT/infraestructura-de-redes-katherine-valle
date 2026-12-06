@@ -1,0 +1,75 @@
+import { useState, type ReactNode } from 'react'
+import { useStore } from '../store'
+import { validar, resumen } from '../engine/validate'
+import { presupuesto, metricasRack, cargaUPS, kwhMes, costoEnergiaMes, largoPermanente, largoCanal, vlans, BTU_POR_W } from '../engine/calc'
+import { modelo } from '../engine/catalog'
+import { serializar } from '../engine/persist'
+import Plano2D from './Plano2D'
+import { Pill } from './Paginas'
+const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
+type Sec = 'req' | 'plano' | 'equipos' | 'cableado' | 'energia' | 'red' | 'presupuesto' | 'validacion' | 'supuestos'
+const NOMBRE: Record<Sec, string> = { req: 'Requerimientos y alcance', plano: 'Plano 2D', equipos: 'Equipamiento y rack', cableado: 'Cableado', energia: 'Energía, UPS y térmica', red: 'Topología lógica y VLAN', presupuesto: 'Presupuesto', validacion: 'Validación normativa', supuestos: 'Supuestos y limitaciones' }
+const PRESETS: Record<string, { t: string; s: Sec[]; tecnico: boolean }> = {
+  ejecutivo: { t: 'Propuesta ejecutiva', s: ['req', 'plano', 'presupuesto', 'supuestos'], tecnico: false },
+  tecnico: { t: 'Memoria técnica', s: ['req', 'plano', 'equipos', 'cableado', 'energia', 'red', 'validacion', 'supuestos'], tecnico: true },
+  auditoria: { t: 'Informe de validación normativa', s: ['req', 'cableado', 'validacion', 'supuestos'], tecnico: true },
+  cotizacion: { t: 'Cotización comercial', s: ['equipos', 'presupuesto', 'supuestos'], tecnico: false },
+  integral: { t: 'Informe integral', s: ['req', 'plano', 'equipos', 'cableado', 'energia', 'red', 'presupuesto', 'validacion', 'supuestos'], tecnico: true },
+}
+const Pag = ({ n, titulo, children, proy, ver }: { n: string; titulo: string; children: ReactNode; proy: string; ver: string }) =>
+  <section className="pagina"><div className="ph"><span>NEXORA · {proy}</span><span>v{ver}</span></div><h2>{n}. {titulo}</h2>{children}</section>
+
+export default function Informes() {
+  const { p, esc, importar, reiniciar, guardadoEn } = useStore()
+  const [tipo, setTipo] = useState('ejecutivo'), [secs, setSecs] = useState<Sec[]>(PRESETS.ejecutivo.s)
+  const [resp, setResp] = useState(''), [ver, setVer] = useState('1.0'), [msg, setMsg] = useState('')
+  const hs = validar(p), r = resumen(hs), b = presupuesto(p), rack = p.racks[0], m = metricasRack(p, rack), u = cargaUPS(p)
+  const fecha = new Date().toLocaleDateString('es-CL')
+  const elegir = (k: string) => { setTipo(k); setSecs(PRESETS[k].s) }
+  const pre = PRESETS[tipo], listadas = (Object.keys(NOMBRE) as Sec[]).filter(s => secs.includes(s))
+  const imprimir = () => {
+    try { const h = JSON.parse(localStorage.getItem('nexora.informes') ?? '[]'); h.push({ tipo: pre.t, version: ver, fecha: new Date().toISOString(), criticos: r.criticos }); localStorage.setItem('nexora.informes', JSON.stringify(h)) } catch { /* sin historial */ }
+    window.print()
+  }
+  const exportar = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serializar(p, esc)], { type: 'application/json' })); a.download = 'nexora-proyecto.json'; a.click() }
+  const leer = async (f?: File) => { if (!f) return; setMsg(importar(await f.text()) ? 'Proyecto importado.' : 'Archivo inválido: no es un proyecto NEXORA.') }
+  const body: Record<Sec, ReactNode> = {
+    req: <><p>Cliente: <b>{p.cliente}</b>. Crecimiento solicitado: {p.crecimiento * 100} %. Presupuesto del cliente: {clp(p.presupuestoClienteCLP)} (con IVA). Respaldo energético: UPS en rack.</p>
+      <p>{p.dispositivos.filter(d => !d.modeloId).length} dispositivos finales, {p.cables.length} enlaces, {p.racks.length} rack(s), 2 pisos.</p></>,
+    plano: <div style={{ transform: 'scale(.8)', transformOrigin: 'top left' }}><Plano2D /></div>,
+    equipos: <><table><thead><tr><th>Equipo</th><th>Modelo</th><th>U</th><th>Peso</th><th>Precio neto</th><th>Origen</th></tr></thead><tbody>
+      {p.dispositivos.filter(d => d.modeloId).map(d => { const x = modelo(d.modeloId); return <tr key={d.id + d.uPos}><td>{d.id}</td><td>{x.fabricante} {x.modelo}</td><td>{x.u}</td><td>{x.pesoKg} kg</td><td>{clp(x.precioCLPNeto)}</td><td>{x.precioOrigen}</td></tr> })}</tbody></table>
+      <p>{rack.id}: {m.uOcupadas}/{rack.uTotal} U ({(m.ocupacion * 100).toFixed(0)} %), {m.pesoKg.toFixed(1)}/{rack.maxKg} kg.</p></>,
+    cableado: <><table><thead><tr><th>Cable</th><th>Medio</th><th>Permanente</th><th>Canal</th><th>Estado</th></tr></thead><tbody>
+      {[...p.cables].sort((a, c) => largoCanal(c) - largoCanal(a)).slice(0, 14).map(c => { const bad = largoPermanente(c) > 90 || largoCanal(c) > 100
+        return <tr key={c.id}><td>{c.id}</td><td>{c.medio}</td><td>{largoPermanente(c).toFixed(1)} m</td><td>{largoCanal(c).toFixed(1)} m</td><td><Pill e={bad ? 'no_cumple' : 'cumple'} /></td></tr> })}</tbody></table>
+      <p className="note">Los 14 enlaces más largos. Límites convencionales de cobre: 90 m permanente / 100 m canal. Longitud = recorrido físico modelado + reserva.</p></>,
+    energia: <><p>Carga {u.w.toFixed(0)} W / {u.va.toFixed(0)} VA (FP {u.fp} supuesto). PoE entregado ({m.poeW} W) contado una vez. Consumo {kwhMes(u.w).toFixed(0)} kWh/mes = {clp(costoEnergiaMes(p))}/mes a {p.tarifaCLPkWh} CLP/kWh.</p>
+      <p>Disipación térmica en rack: {m.propioW} W × {BTU_POR_W} = {m.btuh.toFixed(0)} BTU/h. Estimación; no es estudio de climatización.</p></>,
+    red: <table><thead><tr><th>VLAN</th><th>Subred</th><th>Hosts</th><th>Requeridos</th><th>Capacidad</th></tr></thead><tbody>{vlans(p).map(v => <tr key={v.vlan}><td>{v.vlan}</td><td>{v.subred}</td><td>{v.hosts}</td><td>{v.requeridos}</td><td>{v.capacidad}</td></tr>)}</tbody></table>,
+    presupuesto: <><table><thead><tr><th>Descripción</th><th>Cant.</th><th>P. unit.</th><th>Subtotal</th></tr></thead><tbody>{b.lineas.map((l, i) => <tr key={i}><td>{l.desc}</td><td>{l.cant} {l.unidad}</td><td>{clp(l.unit)}</td><td>{clp(l.sub)}</td></tr>)}</tbody></table>
+      <p>Neto {clp(b.neto)} · IVA 19 % {clp(b.iva)} · <b>Total {clp(b.total)}</b></p><p className="note">Precios estimados, no son cotizaciones oficiales.</p></>,
+    validacion: <><p>{r.total} criterios: {r.cumple} cumplen, {r.no} no cumplen, {r.adv} advertencias, {r.pend} pendientes.</p>
+      {r.criticos > 0 && <p className="warn">Diseño con {r.criticos} incumplimiento(s) crítico(s): BORRADOR PARA REVISIÓN, no recomendado para implementar.</p>}
+      <table><thead><tr><th>Código</th><th>Elemento</th><th>Calculado</th><th>Límite</th><th>Resultado</th>{pre.tecnico && <th>Acción correctiva</th>}</tr></thead><tbody>
+        {hs.filter(h => h.estado !== 'cumple').map(h => <tr key={h.codigo}><td>{h.codigo}</td><td>{h.elemento}</td><td>{h.calculado ?? '—'} {h.unidad}</td><td>{h.limite ?? '—'}</td><td><Pill e={h.estado} /></td>{pre.tecnico && <td>{h.recomendacion}</td>}</tr>)}</tbody></table></>,
+    supuestos: <ul><li>Datos de demostración ficticios; catálogo referencial con precios estimados.</li><li>Cobertura WiFi y térmica: estimaciones simplificadas, no estudios profesionales.</li><li>Simulación lógica por grafos; no emula protocolos.</li><li>Numerales normativos pendientes de verificar contra la edición vigente.</li><li>Este documento no es una certificación ANSI/TIA, ISO, IEEE ni SEC.</li></ul>,
+  }
+  return <div><div className="pad noprint"><h1>Informes</h1>
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{Object.entries(PRESETS).map(([k, v]) => <button key={k} className={'btn' + (tipo === k ? ' p' : '')} onClick={() => elegir(k)}>{v.t}</button>)}</div>
+    <p>{(Object.keys(NOMBRE) as Sec[]).map(s => <label key={s} style={{ marginRight: 14 }}><input type="checkbox" checked={secs.includes(s)} onChange={() => setSecs(secs.includes(s) ? secs.filter(x => x !== s) : [...secs, s])} /> {NOMBRE[s]}</label>)}</p>
+    <p>Responsable: <input value={resp} onChange={e => setResp(e.target.value)} placeholder="Nombre" /> Versión: <input value={ver} onChange={e => setVer(e.target.value)} style={{ width: 60 }} /></p>
+    <button className="btn p" onClick={imprimir}>Descargar PDF (imprimir → Guardar como PDF)</button>{' '}
+    <button className="btn" onClick={exportar}>Exportar proyecto JSON</button>{' '}
+    <label className="btn">Importar JSON<input type="file" accept="application/json" hidden onChange={e => leer(e.target.files?.[0])} /></label>{' '}
+    <button className="btn" onClick={() => confirm('¿Descartar cambios y volver a la demo?') && reiniciar()}>Reiniciar demo</button>
+    <p className="note">{msg} {guardadoEn ? `Autoguardado: ${new Date(guardadoEn).toLocaleTimeString('es-CL')}` : 'Autoguardado local activo (localStorage).'} El PDF se genera con el diálogo de impresión del navegador (A4).</p></div>
+    <div className="reporte">
+      <section className="pagina portada"><div className="logo" style={{ color: '#C46B49' }}>NEXORA</div><h1>{pre.t}</h1><h3>{p.nombre}</h3>
+        <p>Cliente: {p.cliente}<br />Responsable: {resp || '—'}<br />Fecha: {fecha} · Versión {ver}</p>
+        {r.criticos > 0 && <p className="warn">BORRADOR PARA REVISIÓN · {r.criticos} incumplimiento(s) crítico(s) pendiente(s)</p>}
+        <p className="note">From requirements to reality. · DATOS DE DEMOSTRACIÓN</p></section>
+      <section className="pagina"><h2>Índice</h2><ol>{listadas.map(s => <li key={s}>{NOMBRE[s]}</li>)}</ol></section>
+      {listadas.map((s, i) => <Pag key={s} n={String(i + 1)} titulo={NOMBRE[s]} proy={p.nombre} ver={ver}>{body[s]}</Pag>)}
+    </div></div>
+}

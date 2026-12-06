@@ -1,0 +1,33 @@
+:root{--marfil:#F5F2EB;--blanco:#FAF9F6;--grafito:#252923;--terra:#C46B49;--salvia:#849580;--arena:#D5BD91;--piedra:#A39E94;--beige:#E6D7C8;--rojo:#B3321F;--ambar:#C98A12;--lav:#9A8CC4}
+*{box-sizing:border-box}html,body,#root{height:100%;margin:0}
+body{font-family:Manrope,system-ui,sans-serif;background:var(--marfil);color:var(--grafito);font-size:14px}
+.app{display:grid;grid-template-columns:auto 1fr 320px;grid-template-rows:56px 1fr;height:100%}
+.app.nosel{grid-template-columns:auto 1fr 0}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--beige);background:var(--blanco)}
+.logo{font-weight:800;letter-spacing:.18em;display:flex;align-items:center;gap:8px}
+.top .sp{flex:1}.tag{font-size:11px;padding:3px 8px;border:1px solid var(--arena);border-radius:20px;color:var(--grafito);background:var(--beige)}
+.side{background:var(--blanco);border-right:1px solid var(--beige);padding:12px 8px;width:210px;transition:width .2s;overflow:hidden}
+.side.c{width:56px}.side h6{margin:14px 10px 4px;font-size:10px;letter-spacing:.14em;color:var(--piedra);text-transform:uppercase;white-space:nowrap}
+.nav{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;border:0;background:none;width:100%;color:inherit;font:inherit;text-align:left}
+.nav:hover{background:var(--beige)}.nav.on{background:var(--grafito);color:var(--marfil)}
+.main{position:relative;overflow:auto;min-width:0}
+.insp{background:var(--blanco);border-left:1px solid var(--beige);padding:18px;overflow:auto}
+.insp h3{margin:0 0 4px}.k{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--beige);gap:12px}.k span:first-child{color:#6b665c}
+.btn{border:1px solid var(--grafito);background:var(--blanco);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+.btn.p{background:var(--terra);border-color:var(--terra);color:#fff}.btn:hover{filter:brightness(.96)}
+.pad{padding:28px 36px;max-width:1100px}.pad h1{font-size:32px;font-weight:800;letter-spacing:-.02em;margin:0 0 6px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b665c}td,th{padding:8px 10px;border-bottom:1px solid var(--beige);vertical-align:top}
+.pill{display:inline-flex;gap:4px;align-items:center;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600}
+.s-cumple{background:#dfe8dc;color:#3c5a39}.s-advertencia{background:#f6e6bd;color:#7a5200}.s-no_cumple{background:#f4d3cc;color:#8c1f10}.s-pendiente{background:#e6e3dc;color:#5d5850}.s-na{background:#fff;border:1px solid var(--piedra)}
+.float{position:absolute;left:16px;top:16px;display:flex;gap:6px;flex-wrap:wrap;background:var(--blanco);padding:8px;border-radius:12px;box-shadow:0 4px 18px #0002;z-index:5}
+.float .btn{padding:5px 9px;font-size:12px}.float .btn.on{background:var(--grafito);color:#fff}
+.note{font-size:12px;color:#6b665c;margin-top:8px}.warn{background:#f6e6bd;padding:8px 12px;border-radius:8px;font-size:12px}
+.kpis{display:flex;gap:28px;margin:18px 0;flex-wrap:wrap}.kpis b{display:block;font-size:26px;font-weight:700}.kpis span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b665c}
+.bar{height:6px;background:var(--beige);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--salvia)}.bar i.bad{background:var(--rojo)}
+.presenta{position:fixed;inset:0;background:var(--marfil);z-index:50;display:flex;flex-direction:column}
+@media print{.side,.top,.insp,.float,.noprint{display:none!important}.app{display:block}.main{overflow:visible}body{background:#fff}}
+.reporte{padding:0 36px 40px}.pagina{background:#fff;width:210mm;min-height:297mm;margin:0 auto 20px;padding:20mm;box-shadow:0 2px 14px #0002;break-after:page}
+.pagina h2{font-weight:800;border-bottom:2px solid var(--terra);padding-bottom:6px}.portada{display:flex;flex-direction:column;justify-content:center}.portada h1{font-size:40px;margin:10px 0}
+.ph{display:flex;justify-content:space-between;font-size:10px;color:var(--piedra);margin-bottom:14px}
+@page{size:A4;margin:0}
+@media print{.reporte{padding:0}.pagina{box-shadow:none;margin:0;width:auto;min-height:auto;padding:16mm}table{break-inside:auto}tr{break-inside:avoid}.main{overflow:visible!important}.app{display:block!important}}
