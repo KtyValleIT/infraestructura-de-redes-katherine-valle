@@ -7,8 +7,8 @@ import { trazarConexion } from './engine/simulacion'
 import { useSim } from './views/useSim'
 import { largoPermanente, largoCanal, metricasRack, poeDemandaSwitch } from './engine/calc'
 import { eliminable } from './engine/edicion'
-import { plantaDe, areaAmbiente, largoMuro, murosCruzados } from './engine/planta'
-import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, PanelHerramientas } from './views/Controles'
+import { plantaDe, areaAmbiente, largoMuro, murosCruzados, huellaDe } from './engine/planta'
+import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, Lienzo, PanelHerramientas } from './views/Controles'
 import Scene3D from './views/Scene3D'
 import Plano2D from './views/Plano2D'
 import { Topologia, Comparador, PASOS } from './views/Extra'
@@ -29,9 +29,9 @@ const NAV: [string, [Vista, string, any][]][] = [
   ['Ingeniería', [['comparador', 'Comparar equipos', Scale], ['simulacion', 'Simulación de fallos', Zap], ['auditoria', 'Normativas y auditoría', ShieldCheck]]],
   ['Gestión', [['presupuesto', 'Presupuesto', Wallet], ['inventario', 'Inventario', Package], ['etiquetas', 'Etiquetas QR', QrCode], ['plan', 'Plan y Gantt', CalendarRange], ['informes', 'Informes PDF', FileText]]],
 ]
-function MoverRack({ id, x, z, mover }: { id: string; x: number; z: number; mover: (id: string, x: number, z: number) => void }) {
+function MoverRack({ id, x, z, mover, w, d }: { id: string; x: number; z: number; mover: (id: string, x: number, z: number) => void; w: number; d: number }) {
   const [nx, setX] = useState(x), [nz, setZ] = useState(z)
-  return <div className="note" style={{ marginTop: 8 }}><b>Reubicar rack (m, planta 24 × 14)</b><br />x <input type="number" step={0.5} value={nx} onChange={e => setX(+e.target.value)} style={{ width: 60 }} /> z <input type="number" step={0.5} value={nz} onChange={e => setZ(+e.target.value)} style={{ width: 60 }} /> <button className="btn" onClick={() => mover(id, Math.min(23, Math.max(1, nx)), Math.min(13, Math.max(1, nz)))}>Mover y recalcular cables</button></div>
+  return <div className="note" style={{ marginTop: 8 }}><b>Reubicar rack (m, lienzo {w} × {d})</b><br />x <input type="number" step={0.5} value={nx} onChange={e => setX(+e.target.value)} style={{ width: 60 }} /> z <input type="number" step={0.5} value={nz} onChange={e => setZ(+e.target.value)} style={{ width: 60 }} /> <button className="btn" onClick={() => mover(id, Math.min(w - 0.5, Math.max(0.5, nx)), Math.min(d - 0.5, Math.max(0.5, nz)))}>Mover y recalcular cables</button></div>
 }
 function Inspector() {
   const { moverRack, sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar, quitar, fallas, toggleOff, toggleCut, renombrar, piso } = useStore()
@@ -54,7 +54,7 @@ function Inspector() {
     {aber && <><h3>{aber.tipo === 'puerta' ? 'Puerta' : 'Ventana'} {aber.id}</h3><K a="Muro" b={aber.muroId} /><K a="Ancho" b={aber.ancho + ' m'} /></>}
     {amb && <><h3>Ambiente {amb.id}</h3><label className="note">Nombre<br /><input value={amb.nombre} onChange={e => renombrar(amb.id, e.target.value)} style={{ width: '100%' }} /></label><K a="Área estimada" b={areaAmbiente(pl, amb).toFixed(1) + ' m²'} /></>}
     {(rack || dev) && !cab && <button className="btn" style={{ marginBottom: 8 }} onClick={() => localizar(sel)}>Localizar en 3D</button>}
-    {rack && (() => { const m = metricasRack(p, rack); return <><h3>{rack.id}</h3><K a="Ocupación" b={`${m.uOcupadas}/${rack.uTotal} U (${(m.ocupacion * 100).toFixed(0)}%)`} /><K a="Peso" b={`${m.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><K a="Consumo (propio+PoE)" b={`${m.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${m.btuh.toFixed(0)} BTU/h`} /><K a="Puertos" b={`${m.usados}/${m.puertos}`} /><MoverRack id={rack.id} x={rack.x} z={rack.z} mover={moverRack} /><div className="note">Valores calculados desde el inventario del proyecto.</div></> })()}
+    {rack && (() => { const m = metricasRack(p, rack); return <><h3>{rack.id}</h3><K a="Ocupación" b={`${m.uOcupadas}/${rack.uTotal} U (${(m.ocupacion * 100).toFixed(0)}%)`} /><K a="Peso" b={`${m.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><K a="Consumo (propio+PoE)" b={`${m.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${m.btuh.toFixed(0)} BTU/h`} /><K a="Puertos" b={`${m.usados}/${m.puertos}`} /><MoverRack id={rack.id} x={rack.x} z={rack.z} mover={moverRack} w={huellaDe(p).w} d={huellaDe(p).d} /><div className="note">Valores calculados desde el inventario del proyecto.</div></> })()}
     {cab && <><h3>{cab.id}</h3><K a="Medio" b={cab.medio} /><K a="Origen → destino" b={`${cab.origen} → ${cab.destino}`} /><K a="Enlace permanente" b={largoPermanente(cab).toFixed(1) + ' m (≤90)'} /><K a="Canal" b={largoCanal(cab).toFixed(1) + ' m (≤100)'} /><K a="Muros que cruza" b={murosCruzados(p, cab)} />
       {hs.filter(h => h.elemento === cab.id).map(h => <div key={h.codigo} style={{ margin: '8px 0' }}><Pill e={h.estado} /> <small>{h.explicacion}</small></div>)}
       <button className="btn" onClick={() => localizar(sel)}>Localizar en 3D</button>{' '}
@@ -125,6 +125,7 @@ export default function App() {
               <Desliz icon={<Layers size={13} />} t="Explosión" tip="Separa los pisos" value={explosion} min={0} max={1} step={0.05} onChange={setExplosion} />
               <Tgl on={false} onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')} icon={<Camera size={14} />} t="Capturar" tip="Guarda una imagen del 3D para el informe" />{msgCap && <span style={{ fontSize: 11 }}>{msgCap}</span>}
             </Grupo>
+            <Grupo t="Lienzo"><Lienzo /></Grupo>
             <Grupo t="Edición"><BotonEditar /></Grupo>
           </Barra>
           <PanelHerramientas />

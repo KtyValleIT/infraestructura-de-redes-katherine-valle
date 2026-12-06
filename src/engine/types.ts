@@ -35,6 +35,7 @@ export interface Proyecto {
   tarifaCLPkWh: number; presupuestoClienteCLP: number
   upsId?: string; upsDeviceId?: string
   crecimiento: number // 0.3 = 30%
+  huella?: { w: number; d: number } // lienzo (m), igual para todos los pisos; si falta: 24 × 14 m
   plantas?: PlantaPiso[] // si falta, se usa la planta tipo estimada 24 × 14 m
   supuestos?: string[]; textoOriginal?: string; perfil?: string
 }

@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react'
-import { Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil, Ruler } from 'lucide-react'
 import { useStore, type Herramienta } from '../store'
+import { huellaDe, HUELLA_TIPO } from '../engine/planta'
 import { TIPOS_FINAL, eliminable, type TipoFinal } from '../engine/edicion'
 
 /** Barra flotante con grupos rotulados. */
@@ -54,3 +55,29 @@ export function PanelHerramientas({ arquitectura = false, pista }: { arquitectur
 }
 export { TIPOS_FINAL }
 export type { TipoFinal }
+
+const fm = (v: number) => v.toFixed(1).replace('.', ',')
+const PRESETS: [string, number, number][] = [['17,5 m²', 5, 3.5], ['50 m²', 10, 5], [`Planta tipo ${HUELLA_TIPO.w * HUELLA_TIPO.d} m²`, HUELLA_TIPO.w, HUELLA_TIPO.d]]
+/** Tamaño del lienzo (igual para todos los pisos): editar, ajustar al contenido o empezar un proyecto en blanco. */
+export function Lienzo() {
+  const { p, redimensionar, ajustarContenido, nuevoBlanco } = useStore(), h = huellaDe(p)
+  const [ancla, setAncla] = useState<'centro' | 'esquina'>('centro'), [abierto, setAbierto] = useState(false), [w, setW] = useState(h.w), [d, setD] = useState(h.d), [msg, setMsg] = useState('')
+  useEffect(() => { setW(h.w); setD(h.d) }, [h.w, h.d])
+  const aplicar = (a = w, b = d) => { const e = redimensionar(a, b, ancla); setMsg(e ?? ''); if (!e) { setW(Math.round(a * 2) / 2); setD(Math.round(b * 2) / 2) } }
+  return <div style={{ position: 'relative' }}>
+    <Tgl on={abierto} onClick={() => setAbierto(!abierto)} icon={<Ruler size={14} />} t={`${fm(h.w)} × ${fm(h.d)} m`} tip="Tamaño del lienzo (ancho × fondo)" />
+    {abierto && <div className="pop" role="dialog" aria-label="Tamaño del lienzo">
+      <b>Lienzo · {fm(h.w * h.d)} m²</b>
+      <div className="pop-r"><label>Ancho (m)<input type="number" min={3} step={0.5} value={w} onChange={e => setW(+e.target.value)} /></label><label>Fondo (m)<input type="number" min={3} step={0.5} value={d} onChange={e => setD(+e.target.value)} /></label></div>
+      <small className="mut">{fm(w * d)} m² · se ajusta a 0,5 m · igual para todos los pisos</small>
+      <div className="pop-r" style={{ alignItems: 'center' }}><small className="mut">El contenido queda:</small><Seg items={[{ k: 'centro' as const, t: 'En el centro' }, { k: 'esquina' as const, t: 'En la esquina' }]} activo={k => k === ancla} onPick={setAncla} /></div>
+      <small className="mut">Como en un editor de imágenes: el contenido no cambia de tamaño, solo se agrega o quita espacio vacío.</small>
+      <div className="pop-r"><button className="btn p" onClick={() => aplicar()}>Aplicar</button><button className="btn" onClick={() => { const e = ajustarContenido(); setMsg(e ?? '') }} title="Recorta el lienzo a lo que hay dibujado (sin cambiar su tamaño)">Recortar al contenido</button></div>
+      <div className="pop-r">{PRESETS.map(([t, a, b]) => <button key={t} className="btn" onClick={() => { setW(a); setD(b); aplicar(a, b) }}>{t}</button>)}</div>
+      {msg && <div className="warn">{msg}</div>}
+      <hr />
+      <button className="btn" onClick={() => { if (confirm(`Empezar un proyecto en blanco de ${fm(w)} × ${fm(d)} m. Se reemplaza el proyecto actual (puedes deshacer con Ctrl+Z).`)) { nuevoBlanco(w, d); setAbierto(false) } }}>Nuevo proyecto en blanco con este tamaño</button>
+      <small className="mut">Incluye un rack de arranque de 12 U con router, patch panel, organizador y un switch de referencia (supuesto). Sin UPS ni equipos finales.</small>
+    </div>}
+  </div>
+}

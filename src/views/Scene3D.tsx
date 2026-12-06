@@ -10,30 +10,30 @@ import { ledsSwitch } from '../engine/simulacion'
 import { useSim } from './useSim'
 import { yPiso, focoPara } from './foco'
 import type { Cable, PlantaPiso, Proyecto } from '../engine/types'
-import { plantaDe, largoMuro } from '../engine/planta'
+import { plantaDe, largoMuro, huellaDe } from '../engine/planta'
 
-const W = 24, D = 14, H = 3, UH = 0.04445
+const H = 3, UH = 0.04445
 export const COLOR: Record<string, string> = { cat5e: '#A39E94', cat6: '#C46B49', cat6a: '#849580', smf: '#D5BD91', mmf: '#9A8CC4', power: '#6B7F8C' }
 
 // Presets de cámara reutilizables: 5 niveles de zoom sobre la MISMA escena.
-const NIVELES = [
-  { pos: [34, 26, 34], tgt: [12, 3, 7] }, { pos: [20, 14, 26], tgt: [12, 1.5, 7] },
-  { pos: [6.5, 2.0, 7.5], tgt: [2, 0.7, 2] }, { pos: [2.2, 1.5, 3.4], tgt: [2, 0.7, 2] }, { pos: [2.1, 0.78, 2.7], tgt: [2, 0.55, 2] },
-]
 const nivelCam = (nivel: number) => {
-  const { p, explosion } = useStore.getState()
-  if (nivel >= 4) {
+  const { p, explosion } = useStore.getState(), { w: W, d: D } = huellaDe(p)
+  const k = Math.min(3, Math.max(0.35, Math.max(W, D) / 24)), cx = W / 2, cz = D / 2 // escala de las vistas generales con el lienzo
+  const r = p.racks[0], rx = r?.x ?? 2, rz = r?.z ?? 2, ry = yPiso(r?.piso ?? 1, explosion)
+  if (nivel >= 4 && r) {
     const sw = p.dispositivos.find(d => d.rackId && d.modeloId && modelo(d.modeloId).categoria === 'switch')
-    const f = nivel === 4 ? focoPara(p, p.racks[0].id, explosion) : sw ? focoPara(p, sw.id, explosion, 0.55) : null
+    const f = nivel === 4 ? focoPara(p, r.id, explosion) : sw ? focoPara(p, sw.id, explosion, 0.55) : null
     if (f) return f
   }
-  return NIVELES[Math.min(nivel, 3) - 1]
+  if (nivel === 1) return { pos: [cx + 22 * k, 26 * k, cz + 27 * k], tgt: [cx, 3, cz] }
+  if (nivel === 2) return { pos: [cx + 8 * k, 14 * k, cz + 19 * k], tgt: [cx, 1.5, cz] }
+  return { pos: [rx + 4.5, ry + 2.0, rz + 5.5], tgt: [rx, ry + 0.7, rz] }
 }
 const V3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2])
 /** La cámara se anima SOLO al cambiar de nivel/foco (≈1,8 s) y luego se libera para que la rueda/arrastre del usuario funcionen. */
 /** Plano invisible a la altura del piso que recoge el puntero mientras se arrastra un equipo o rack. */
 function Arrastrar() {
-  const a = useStore(s => s.arrastre), setA = useStore(s => s.setArrastre), ex = useStore(s => s.explosion), activo = !!a
+  const { w: W, d: D } = huellaDe(useStore(s => s.p)), a = useStore(s => s.arrastre), setA = useStore(s => s.setArrastre), ex = useStore(s => s.explosion), activo = !!a
   useEffect(() => { if (!activo) return; const up = () => useStore.getState().soltar(); window.addEventListener('pointerup', up); return () => window.removeEventListener('pointerup', up) }, [activo])
   if (!a) return null
   return <mesh position={[W / 2, yPiso(a.piso, ex) + 0.02, D / 2]} rotation={[-Math.PI / 2, 0, 0]} onPointerMove={e => { const c = useStore.getState().arrastre; if (c) setA({ ...c, x: Math.min(W - 0.5, Math.max(0.5, e.point.x)), z: Math.min(D - 0.5, Math.max(0.5, e.point.z)), mov: true }) }}>
@@ -95,12 +95,15 @@ function MuroPlanta({ m, abs, op }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso
   return <>{out}</>
 }
 function Piso({ n, p }: { n: number; p: Proyecto }) {
+  const { w: W, d: D } = huellaDe(p)
   const { explosion, capas, piso, select, editar, herramienta, colocar, arrastre, setArrastre } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
   const op = capas.xray || capas.auditoria ? 0.15 : 1
   const al = useAlertas(), pl = plantaDe(p, n)
+  const edif = pl.muros.length ? { x0: Math.min(...pl.muros.flatMap(m => [m.x1, m.x2])), x1: Math.max(...pl.muros.flatMap(m => [m.x1, m.x2])), z0: Math.min(...pl.muros.flatMap(m => [m.z1, m.z2])), z1: Math.max(...pl.muros.flatMap(m => [m.z1, m.z2])) } : { x0: 0, x1: W, z0: 0, z1: D }
   const devs = p.dispositivos.filter(d => d.piso === n && !d.rackId && (!capas.auditoria || al[d.id]))
   return <group position={[0, y, 0]}>
-    <mesh position={[W / 2, -0.05, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.1, D]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
+    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#E3DAC8" /></mesh>
+    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
     {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} />)}
     {n !== piso && <></>}
     {devs.map(d => {
@@ -196,7 +199,7 @@ export default function Scene3D() {
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
   return <Canvas shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F5F2EB' }}>
     <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
-    <mesh position={[12, -0.2, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[120, 120]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
+    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
     {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar /><Rig />
     <Html position={[0, 0, 0]}><span /></Html>

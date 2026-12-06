@@ -1,6 +1,6 @@
 import type { Cable, Dispositivo, Proyecto } from './types'
 import { modelo } from './catalog'
-import { esPlanta, quitarPlanta } from './planta'
+import { esPlanta, quitarPlanta, huellaDe } from './planta'
 import { ruta } from './demo'
 /** Reubica un rack y sus equipos; recalcula la ruta física de todo cable que termina en equipos del rack. */
 export function moverRack(p: Proyecto, id: string, x: number, z: number): Proyecto {
@@ -32,6 +32,7 @@ export const TIPOS_FINAL: Record<TipoFinal, { pref: string; nombre: string; vlan
 export const esFinal = (d: Dispositivo) => !d.rackId
 const redondea = (v: number) => Math.round(v * 2) / 2
 const limita = (v: number, max: number) => Math.min(max - 0.5, Math.max(0.5, redondea(v)))
+const hw = (p: Proyecto) => huellaDe(p).w, hd = (p: Proyecto) => huellaDe(p).d
 /** Switch de destino: el del piso (prefijo P0n-SW) con más puertos libres; si no hay, cualquier switch del proyecto. */
 function switchDestino(p: Proyecto, piso: number): Dispositivo | undefined {
   const sws = p.dispositivos.filter(d => d.modeloId && modelo(d.modeloId).categoria === 'switch')
@@ -45,7 +46,7 @@ export function agregarFinal(p: Proyecto, tipo: TipoFinal, piso: number, x: numb
   let n = 1; while (p.dispositivos.some(d => d.id === `P0${piso}-${t.pref}${n}`)) n++
   const id = `P0${piso}-${t.pref}${n}`
   let h = 10; while (p.dispositivos.some(d => d.ip === `192.168.${t.vlan}.${h}`)) h++
-  const d: Dispositivo = { id, modeloId: t.modeloId ?? '', piso, x: limita(x, 24), z: limita(z, 14), etiqueta: id, vlan: t.vlan, ip: `192.168.${t.vlan}.${h}`, prefijo: 24, cargaPoeW: t.poe || undefined }
+  const d: Dispositivo = { id, modeloId: t.modeloId ?? '', piso, x: limita(x, hw(p)), z: limita(z, hd(p)), etiqueta: id, vlan: t.vlan, ip: `192.168.${t.vlan}.${h}`, prefijo: 24, cargaPoeW: t.poe || undefined }
   const sw = switchDestino(p, piso)
   const cables: Cable[] = sw ? [...p.cables, { id: `CBL-${id}`, medio: 'cat6', origen: id, destino: sw.id, ruta: ruta(d, sw), reservaM: 3, patchM: 5 }] : p.cables
   return { p: { ...p, dispositivos: [...p.dispositivos, d], cables }, id }
@@ -53,7 +54,7 @@ export function agregarFinal(p: Proyecto, tipo: TipoFinal, piso: number, x: numb
 /** Mueve un equipo final y recalcula la ruta de sus cables. */
 export function moverFinal(p: Proyecto, id: string, x: number, z: number): Proyecto {
   const d = p.dispositivos.find(k => k.id === id); if (!d || !esFinal(d)) return p
-  const n = { ...d, x: limita(x, 24), z: limita(z, 14) }
+  const n = { ...d, x: limita(x, hw(p)), z: limita(z, hd(p)) }
   const dispositivos = p.dispositivos.map(k => (k.id === id ? n : k))
   const por = (i: string) => dispositivos.find(k => k.id === i)!
   return { ...p, dispositivos, cables: p.cables.map(c => (c.origen === id || c.destino === id ? { ...c, ruta: ruta(por(c.origen), por(c.destino)) } : c)) }
@@ -62,7 +63,7 @@ export function moverFinal(p: Proyecto, id: string, x: number, z: number): Proye
 export function agregarRack(p: Proyecto, piso: number, x: number, z: number): { p: Proyecto; id: string } {
   let n = p.racks.length + 1; while (p.racks.some(r => r.id === `RACK-0${n}`)) n++
   const id = `RACK-0${n}`
-  return { p: { ...p, racks: [...p.racks, { id, piso, x: limita(x, 24), z: limita(z, 14), uTotal: 24, maxKg: 80, profundidadMm: 800 }] }, id }
+  return { p: { ...p, racks: [...p.racks, { id, piso, x: limita(x, hw(p)), z: limita(z, hd(p)), uTotal: 24, maxKg: 80, profundidadMm: 800 }] }, id }
 }
 /** ¿Se puede eliminar este elemento desde el plano? Equipos finales y racks sí (nunca el último rack: varias vistas lo necesitan); equipos dentro de un rack no (se rediseñan con el generador). */
 export const eliminable = (p: Proyecto, id: string) => esPlanta(p, id) || (p.racks.length > 1 && p.racks.some(r => r.id === id)) || !!p.dispositivos.find(d => d.id === id && esFinal(d))

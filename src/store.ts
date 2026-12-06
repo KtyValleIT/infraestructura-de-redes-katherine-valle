@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { demoProyecto, ruta, type Escenario } from './engine/demo'
 import type { Proyecto } from './engine/types'
+import { redimensionar as redimE, ajustarAlContenido, proyectoBlanco } from './engine/lienzo'
 import { agregarMuro, agregarAbertura, agregarAmbiente, renombrarAmbiente } from './engine/planta'
 import { moverRack as moverRackE, agregarFinal, agregarRack, moverFinal, quitarElemento, type TipoFinal } from './engine/edicion'
 import { focoPara, type Foco } from './views/foco'
@@ -23,6 +24,7 @@ interface S {
   editar: boolean; setEditar: (b: boolean) => void
   arrastre: Arrastre | null; setArrastre: (a: Arrastre | null) => void; soltar: () => void
   herramienta: Herramienta; setHerramienta: (h: Herramienta) => void
+  redimensionar: (w: number, d: number, ancla?: 'centro' | 'esquina') => string | null; ajustarContenido: () => string | null; nuevoBlanco: (w: number, d: number) => void
   trazar: (piso: number, x1: number, z1: number, x2: number, z2: number) => void; renombrar: (id: string, nombre: string) => void
   colocar: (piso: number, x: number, z: number) => void; moverFinal: (id: string, x: number, z: number) => void; quitar: (id: string) => void
   ver3d: number[]; setVer3d: (n: number[]) => void
@@ -61,6 +63,9 @@ export const useStore = create<S>((set, get) => ({
     const h = s.herramienta; if (h === 'muro' || h === 'ambiente') return s
     const r = h === 'rack' ? agregarRack(s.p, piso, x, z) : h === 'puerta' || h === 'ventana' ? agregarAbertura(s.p, piso, x, z, h) : agregarFinal(s.p, h, piso, x, z)
     return r.id ? { ...hist(s, r.p), sel: r.id } : s }),
+  redimensionar: (w, d, ancla) => { const r = redimE(get().p, w, d, ancla); if (r.error) return r.error; if (r.p !== get().p) set(s => ({ ...hist(s, r.p), foco: null })); return null },
+  ajustarContenido: () => { const r = ajustarAlContenido(get().p); if (r.error) return r.error; if (r.p !== get().p) set(s => ({ ...hist(s, r.p), foco: null })); return null },
+  nuevoBlanco: (w, d) => { get().usarProyecto(proyectoBlanco(w, d)); set({ foco: null, nivel: 1, traza: null }) },
   trazar: (piso, x1, z1, x2, z2) => set(s => { const r = s.herramienta === 'muro' ? agregarMuro(s.p, piso, x1, z1, x2, z2) : s.herramienta === 'ambiente' ? agregarAmbiente(s.p, piso, x1, z1, x2, z2) : null
     return r?.id ? { ...hist(s, r.p), sel: r.id } : s }),
   renombrar: (id, nombre) => set(s => ({ p: renombrarAmbiente(s.p, id, nombre) })),

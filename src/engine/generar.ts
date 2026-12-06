@@ -2,6 +2,7 @@ import type { Cable, Dispositivo, Proyecto } from './types'
 import type { Req } from './requerimientos'
 import { CATALOGO, modelo } from './catalog'
 import { ruta } from './demo'
+import { HUELLA_TIPO } from './planta'
 import { cargaUPS } from './calc'
 
 export type Perfil = 'economico' | 'equilibrado' | 'empresarial'
@@ -20,7 +21,7 @@ export function generar(req: Req, perfil: Perfil, texto = ''): Proyecto {
   if (req.pcs === null) sup.push('Computadores no indicados: se asume uno por usuario.')
   const tel = req.telefoniaIP ? (req.telefonos ?? (sup.push('Teléfonos IP: se asume uno por computador.'), pcs)) : (req.telefonos ?? 0)
   const camaras = req.camaras ?? 0, aps = req.aps ?? 0, imp = req.impresoras ?? 0
-  sup.push('Planta tipo estimada de 24 × 14 m por piso (sin plano real). Distancias no válidas para cumplimiento dimensional definitivo.')
+  sup.push(`Planta tipo estimada de ${HUELLA_TIPO.w} × ${HUELLA_TIPO.d} m por piso (sin plano real). Distancias no válidas para cumplimiento dimensional definitivo.`)
   sup.push(`Potencia PoE estimada: cámara ${POE_W.cam} W, AP ${POE_W.ap} W, teléfono ${POE_W.tel} W.`)
   sup.push('Rack único en sala de telecomunicaciones del piso 1; todos los pisos se cablean a él (sin distribuidores por piso).')
 

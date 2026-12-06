@@ -1,48 +1,58 @@
 import type { Abertura, Ambiente, Cable, Muro, PlantaPiso, Proyecto } from './types'
 
-export const PLANTA_W = 24, PLANTA_D = 14 // planta tipo estimada (m); el tamaño no es editable
+export const HUELLA_TIPO = { w: 25, d: 14 } // planta tipo estimada (m)
+/** Lienzo del proyecto (m): el definido por el usuario o la planta tipo. */
+export const huellaDe = (p: Proyecto) => p.huella ?? HUELLA_TIPO
 const ALTO_PUERTA = 2.1, ALTO_VENTANA_INF = 0.9
 
 /** Planta tipo estimada (la que ya se dibujaba): piso 1 con sala de telecom., recepción y reuniones; pisos superiores diáfanos. */
 export function plantaTipo(piso: number): PlantaPiso {
+  const TW = HUELLA_TIPO.w
   const ext = (id: string, x1: number, z1: number, x2: number, z2: number): Muro => ({ id, x1, z1, x2, z2, tipo: 'exterior' })
-  const muros: Muro[] = [ext(`P${piso}-M1`, 0, 0, 24, 0), ext(`P${piso}-M2`, 24, 0, 24, 14), ext(`P${piso}-M3`, 24, 14, 0, 14), ext(`P${piso}-M4`, 0, 14, 0, 0)]
+  const muros: Muro[] = [ext(`P${piso}-M1`, 0, 0, TW, 0), ext(`P${piso}-M2`, TW, 0, TW, 14), ext(`P${piso}-M3`, TW, 14, 0, 14), ext(`P${piso}-M4`, 0, 14, 0, 0)]
   const ab: Abertura[] = [
-    { id: `P${piso}-A1`, muroId: `P${piso}-M3`, pos: 24 - 11.6, ancho: 1.6, tipo: 'puerta' },
+    { id: `P${piso}-A1`, muroId: `P${piso}-M3`, pos: TW - 11.6, ancho: 1.6, tipo: 'puerta' },
     { id: `P${piso}-A2`, muroId: `P${piso}-M1`, pos: 11, ancho: 3, tipo: 'ventana' }, { id: `P${piso}-A3`, muroId: `P${piso}-M1`, pos: 19, ancho: 3.5, tipo: 'ventana' },
     { id: `P${piso}-A4`, muroId: `P${piso}-M2`, pos: 5, ancho: 3, tipo: 'ventana' }, { id: `P${piso}-A5`, muroId: `P${piso}-M2`, pos: 9.5, ancho: 2.5, tipo: 'ventana' },
     { id: `P${piso}-A6`, muroId: `P${piso}-M4`, pos: 4, ancho: 3, tipo: 'ventana' },
   ]
   if (piso !== 1) return { piso, muros, aberturas: ab, ambientes: [
-    { id: `P${piso}-AMB1`, nombre: 'Oficinas', x: 0, z: 0, w: 24, d: 14, color: '#FBF9F4', uso: 'general', lx: 0.25, lz: 0.9 },
+    { id: `P${piso}-AMB1`, nombre: 'Oficinas', x: 0, z: 0, w: TW, d: 14, color: '#FBF9F4', uso: 'general', lx: 0.25, lz: 0.9 },
     { id: `P${piso}-AMB2`, nombre: 'Ducto', x: 1.35, z: 1.35, w: 1.3, d: 1.3, color: 'transparent', uso: 'ducto' }] }
   muros.push(
     { id: 'P1-M5', x1: 0, z1: 4.5, x2: 4.5, z2: 4.5, tipo: 'vidrio' }, { id: 'P1-M6', x1: 4.5, z1: 0, x2: 4.5, z2: 4.5, tipo: 'vidrio' },
-    { id: 'P1-M7', x1: 4.5, z1: 2.6, x2: 9, z2: 2.6, tipo: 'interior' }, { id: 'P1-M8', x1: 15, z1: 0, x2: 15, z2: 2.6, tipo: 'interior' }, { id: 'P1-M9', x1: 15, z1: 2.6, x2: 24, z2: 2.6, tipo: 'interior' })
+    { id: 'P1-M7', x1: 4.5, z1: 2.6, x2: 9, z2: 2.6, tipo: 'interior' }, { id: 'P1-M8', x1: 15, z1: 0, x2: 15, z2: 2.6, tipo: 'interior' }, { id: 'P1-M9', x1: 15, z1: 2.6, x2: TW, z2: 2.6, tipo: 'interior' })
   ab.push({ id: 'P1-A7', muroId: 'P1-M5', pos: 2.45, ancho: 1.1, tipo: 'puerta' }, { id: 'P1-A8', muroId: 'P1-M9', pos: 0.3, ancho: 1, tipo: 'puerta' })
   return { piso, muros, aberturas: ab, ambientes: [
-    { id: 'P1-AMB1', nombre: 'Área de trabajo', x: 0, z: 0, w: 24, d: 14, color: '#FBF9F4', uso: 'general', lx: 9.5, lz: 5.8 },
+    { id: 'P1-AMB1', nombre: 'Área de trabajo', x: 0, z: 0, w: TW, d: 14, color: '#FBF9F4', uso: 'general', lx: 9.5, lz: 5.8 },
     { id: 'P1-AMB2', nombre: 'Sala telecom.', x: 0, z: 0, w: 4.5, d: 4.5, color: '#EFE2D2', uso: 'telecom', lx: 0.25, lz: 0.55 },
     { id: 'P1-AMB3', nombre: 'Recepción', x: 4.5, z: 0, w: 4.5, d: 2.6, color: '#F3EBDD', uso: 'recepcion', lx: 4.75, lz: 2.15 },
-    { id: 'P1-AMB4', nombre: 'Reuniones', x: 15, z: 0, w: 9, d: 2.6, color: '#EAF0EC', uso: 'reuniones', lx: 15.25, lz: 0.85 }] }
+    { id: 'P1-AMB4', nombre: 'Reuniones', x: 15, z: 0, w: TW - 15, d: 2.6, color: '#EAF0EC', uso: 'reuniones', lx: 15.25, lz: 0.85 }] }
 }
 const nPisos = (p: Proyecto) => Math.max(...p.dispositivos.map(d => d.piso), ...p.racks.map(r => r.piso), 1)
 /** Planta de un piso: la editada del proyecto o, si no existe, la planta tipo. */
-export const plantaDe = (p: Proyecto, piso: number): PlantaPiso => p.plantas?.find(x => x.piso === piso) ?? plantaTipo(piso)
+/** Planta de un espacio vacío: 4 muros exteriores, una puerta al sur y un ambiente general. */
+export function plantaVacia(piso: number, w: number, d: number): PlantaPiso {
+  const ext = (id: string, x1: number, z1: number, x2: number, z2: number): Muro => ({ id: `P${piso}-${id}`, x1, z1, x2, z2, tipo: 'exterior' })
+  return { piso, muros: [ext('M1', 0, 0, w, 0), ext('M2', w, 0, w, d), ext('M3', w, d, 0, d), ext('M4', 0, d, 0, 0)],
+    aberturas: [{ id: `P${piso}-A1`, muroId: `P${piso}-M3`, pos: Math.max(0, Math.round(((w - 1) / 2) * 2) / 2), ancho: Math.min(1, w), tipo: 'puerta' }],
+    ambientes: [{ id: `P${piso}-AMB1`, nombre: 'Espacio', x: 0, z: 0, w, d, color: '#FBF9F4', uso: 'general', lx: 0.25, lz: Math.max(0.55, d - 0.65) }] }
+}
+export const plantaDe = (p: Proyecto, piso: number): PlantaPiso => p.plantas?.find(x => x.piso === piso) ?? (p.huella ? plantaVacia(piso, p.huella.w, p.huella.d) : plantaTipo(piso))
 /** Materializa la planta de todos los pisos en el proyecto (se hace al primer cambio arquitectónico). */
-const conPlantas = (p: Proyecto): PlantaPiso[] => p.plantas ?? Array.from({ length: nPisos(p) }, (_, i) => plantaTipo(i + 1))
+export const conPlantas = (p: Proyecto): PlantaPiso[] => p.plantas ?? Array.from({ length: nPisos(p) }, (_, i) => plantaDe(p, i + 1))
 const snap = (v: number) => Math.round(v * 2) / 2
 const lim = (v: number, max: number) => Math.min(max, Math.max(0, snap(v)))
 const cambia = (p: Proyecto, piso: number, f: (pl: PlantaPiso) => PlantaPiso): Proyecto => {
   const base = conPlantas(p); const hay = base.some(x => x.piso === piso)
-  return { ...p, plantas: (hay ? base : [...base, plantaTipo(piso)]).map(x => (x.piso === piso ? f(x) : x)) }
+  return { ...p, plantas: (hay ? base : [...base, plantaDe(p, piso)]).map(x => (x.piso === piso ? f(x) : x)) }
 }
 const idLibre = (p: Proyecto, pref: string, piso: number) => { const usados = new Set(conPlantas(p).flatMap(x => [...x.muros, ...x.aberturas, ...x.ambientes].map(e => e.id))); let n = 1; while (usados.has(`P${piso}-${pref}${n}`)) n++; return `P${piso}-${pref}${n}` }
 
 /** Agrega un muro; se fuerza horizontal o vertical (el eje dominante) y se ajusta a 0,5 m. Devuelve id vacío si queda de largo < 0,5 m. */
 export function agregarMuro(p: Proyecto, piso: number, x1: number, z1: number, x2: number, z2: number, tipo: Muro['tipo'] = 'interior'): { p: Proyecto; id: string } {
-  const a = { x: lim(x1, PLANTA_W), z: lim(z1, PLANTA_D) }, horiz = Math.abs(x2 - x1) >= Math.abs(z2 - z1)
-  const b = horiz ? { x: lim(x2, PLANTA_W), z: a.z } : { x: a.x, z: lim(z2, PLANTA_D) }
+  const { w: PW, d: PD } = huellaDe(p), a = { x: lim(x1, PW), z: lim(z1, PD) }, horiz = Math.abs(x2 - x1) >= Math.abs(z2 - z1)
+  const b = horiz ? { x: lim(x2, PW), z: a.z } : { x: a.x, z: lim(z2, PD) }
   if (Math.hypot(b.x - a.x, b.z - a.z) < 0.5) return { p, id: '' }
   const id = idLibre(p, 'M', piso)
   return { p: cambia(p, piso, pl => ({ ...pl, muros: [...pl.muros, { id, x1: a.x, z1: a.z, x2: b.x, z2: b.z, tipo }] })), id }
@@ -67,7 +77,7 @@ export function agregarAbertura(p: Proyecto, piso: number, x: number, z: number,
   return { p: cambia(p, piso, q => ({ ...q, aberturas: [...q.aberturas, { id, muroId: c.muro.id, pos, ancho, tipo }] })), id }
 }
 export function agregarAmbiente(p: Proyecto, piso: number, x1: number, z1: number, x2: number, z2: number, nombre?: string): { p: Proyecto; id: string } {
-  const x = lim(Math.min(x1, x2), PLANTA_W), z = lim(Math.min(z1, z2), PLANTA_D), w = lim(Math.max(x1, x2), PLANTA_W) - x, d = lim(Math.max(z1, z2), PLANTA_D) - z
+  const { w: PW, d: PD } = huellaDe(p), x = lim(Math.min(x1, x2), PW), z = lim(Math.min(z1, z2), PD), w = lim(Math.max(x1, x2), PW) - x, d = lim(Math.max(z1, z2), PD) - z
   if (w < 1 || d < 1) return { p, id: '' }
   const id = idLibre(p, 'AMB', piso), n = conPlantas(p).find(q => q.piso === piso)?.ambientes.length ?? 0
   return { p: cambia(p, piso, pl => ({ ...pl, ambientes: [...pl.ambientes, { id, nombre: nombre ?? `Ambiente ${n + 1}`, x, z, w, d, color: '#EAF0EC', uso: 'general' as const }] })), id }
