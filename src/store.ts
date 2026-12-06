@@ -16,16 +16,19 @@ interface S {
   setExplosion: (n: number) => void; setNivel: (n: number) => void; setTraza: (id: string | null) => void
   corregirRecorrido: (cableId: string) => void; cambiarModelo: (devId: string, modeloId: string) => void
   togglePresent: () => void
+  capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
   past: Proyecto[]; future: Proyecto[]; undo: () => void; redo: () => void; moverRack: (id: string, x: number, z: number) => void
   fallas: Fallas; toggleOff: (id: string) => void; toggleCut: (id: string) => void; setApagon: (v: boolean) => void; limpiarFallas: () => void
   usarProyecto: (p: Proyecto) => void; guardadoEn: string | null; importar: (txt: string) => boolean; reiniciar: () => void
 }
-const ini = cargarLocal()
+const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+const ini = qs.get('esc') ? null : cargarLocal()
+const escQ = (qs.get('esc') === 'fallas' ? 'fallas' : 'ok') as Escenario
 const hist = (s: { p: Proyecto; past: Proyecto[] }, p: Proyecto) => ({ p, past: [...s.past.slice(-49), s.p], future: [] as Proyecto[] })
 export const useStore = create<S>((set, get) => ({
-  esc: (ini?.esc as Escenario) ?? 'ok', p: ini?.p ?? demoProyecto('ok'), guardadoEn: ini?.guardadoEn ?? null, vista: 'resumen', piso: 1, sel: null,
+  esc: (ini?.esc as Escenario) ?? escQ, p: ini?.p ?? demoProyecto(escQ), guardadoEn: ini?.guardadoEn ?? null, vista: (qs.get('vista') as Vista) ?? 'resumen', piso: 1, sel: qs.get('sel'),
   capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false }, foco: null,
-  localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: 0, nivel: 1, traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
+  localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
   setEsc: e => set({ fallas: SIN_FALLAS, esc: e, p: demoProyecto(e), sel: null, traza: null }),
   setVista: v => set({ vista: v }), setPiso: n => set({ piso: n }),
   select: id => set({ sel: id }), capa: k => set(s => ({ capas: { ...s.capas, [k]: !s.capas[k] } })),
@@ -37,6 +40,10 @@ export const useStore = create<S>((set, get) => ({
   }),
   cambiarModelo: (devId, modeloId) => set(s => hist(s, { ...s.p, dispositivos: s.p.dispositivos.map(d => (d.id === devId ? { ...d, modeloId } : d)) })),
   togglePresent: () => set({ presentacion: !get().presentacion }),
+  capturas: [],
+  capturar: () => { const c = document.querySelector('.main canvas') as HTMLCanvasElement | null; if (!c) return false
+    try { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d')!; g.fillStyle = '#F5F2EB'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); const url = o.toDataURL('image/jpeg', 0.85); set(s => ({ capturas: [...s.capturas, url].slice(-6) })); return true } catch { return false } },
+  borrarCaptura: i => set(s => ({ capturas: s.capturas.filter((_, k) => k !== i) })),
   past: [], future: [],
   undo: () => set(s => (s.past.length ? { p: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.p, ...s.future] } : s)),
   redo: () => set(s => (s.future.length ? { p: s.future[0], future: s.future.slice(1), past: [...s.past, s.p] } : s)),

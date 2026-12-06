@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls, Line, Html } from '@react-three/drei'
+import { OrbitControls, Line, Html, Edges } from '@react-three/drei'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
@@ -8,7 +8,7 @@ import { modelo } from '../engine/catalog'
 import { poeDemandaSwitch } from '../engine/calc'
 import { ledsSwitch } from '../engine/simulacion'
 import { useSim } from './useSim'
-import { yPiso } from './foco'
+import { yPiso, focoPara } from './foco'
 import type { Cable, Proyecto } from '../engine/types'
 
 const W = 24, D = 14, H = 3, UH = 0.04445
@@ -17,20 +17,29 @@ export const COLOR: Record<string, string> = { cat5e: '#A39E94', cat6: '#C46B49'
 // Presets de cámara reutilizables: 5 niveles de zoom sobre la MISMA escena.
 const NIVELES = [
   { pos: [34, 26, 34], tgt: [12, 3, 7] }, { pos: [20, 14, 26], tgt: [12, 1.5, 7] },
-  { pos: [6, 3.2, 8], tgt: [2, 1.2, 2] }, { pos: [2.2, 1.5, 3.4], tgt: [2, 0.7, 2] }, { pos: [2.1, 0.78, 2.7], tgt: [2, 0.55, 2] },
+  { pos: [6.5, 2.0, 7.5], tgt: [2, 0.7, 2] }, { pos: [2.2, 1.5, 3.4], tgt: [2, 0.7, 2] }, { pos: [2.1, 0.78, 2.7], tgt: [2, 0.55, 2] },
 ]
+const nivelCam = (nivel: number) => {
+  const { p, explosion } = useStore.getState()
+  if (nivel >= 4) {
+    const sw = p.dispositivos.find(d => d.rackId && d.modeloId && modelo(d.modeloId).categoria === 'switch')
+    const f = nivel === 4 ? focoPara(p, p.racks[0].id, explosion) : sw ? focoPara(p, sw.id, explosion, 0.55) : null
+    if (f) return f
+  }
+  return NIVELES[Math.min(nivel, 3) - 1]
+}
 function Rig() {
   const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco); const { camera } = useThree(); const c = useRef<any>(null)
   useFrame(() => {
-    const n = foco ?? NIVELES[nivel - 1]; camera.position.lerp(new THREE.Vector3(...(n.pos as [number, number, number])), 0.06)
+    const n = foco ?? nivelCam(nivel); camera.position.lerp(new THREE.Vector3(...(n.pos as [number, number, number])), 0.06)
     if (c.current) { c.current.target.lerp(new THREE.Vector3(...(n.tgt as [number, number, number])), 0.06); c.current.update() }
   })
-  return <OrbitControls ref={c} makeDefault maxPolarAngle={Math.PI / 2.05} />
+  return <OrbitControls ref={c} makeDefault maxPolarAngle={Math.PI / 2.05} target={nivelCam(useStore.getState().nivel).tgt as [number, number, number]} />
 }
-const Muro = ({ a, b, h = H, op }: { a: [number, number]; b: [number, number]; h?: number; op: number }) => {
+const Muro = ({ a, b, h = H, op, vidrio }: { a: [number, number]; b: [number, number]; h?: number; op: number; vidrio?: boolean }) => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
   return <mesh position={[(a[0] + b[0]) / 2, h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow>
-    <boxGeometry args={[L, h, 0.15]} /><meshStandardMaterial color="#F5F2EB" transparent opacity={op} /></mesh>
+    <boxGeometry args={[L, h, 0.15]} /><meshStandardMaterial color={vidrio ? '#BFD3D0' : '#FAF9F6'} emissive={vidrio ? '#000' : '#FAF9F6'} emissiveIntensity={vidrio ? 0 : 0.25} transparent opacity={op} depthWrite={!vidrio} /></mesh>
 }
 function Piso({ n, p }: { n: number; p: Proyecto }) {
   const { explosion, capas, piso, select } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
@@ -40,7 +49,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
   return <group position={[0, y, 0]}>
     <mesh position={[W / 2, -0.05, D / 2]} receiveShadow><boxGeometry args={[W, 0.1, D]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
     <Muro a={[0, 0]} b={[W, 0]} op={op} /><Muro a={[W, 0]} b={[W, D]} op={op} /><Muro a={[W, D]} b={[0, D]} op={op} /><Muro a={[0, D]} b={[0, 0]} op={op} />
-    <Muro a={[0, 4.5]} b={[4.5, 4.5]} op={op} /><Muro a={[4.5, 0]} b={[4.5, 4.5]} op={op} />
+    {n === 1 && <><Muro a={[0, 4.5]} b={[4.5, 4.5]} op={0.2} vidrio /><Muro a={[4.5, 0]} b={[4.5, 4.5]} op={0.2} vidrio /></>}
     {n !== piso && <></>}
     {devs.map(d => {
       const m = d.modeloId ? modelo(d.modeloId) : null
@@ -55,8 +64,8 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
         {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#B3321F" /></mesh>}
         {capas.etiquetas && <Html position={[0, 1.4, 0]} center distanceFactor={14}><div style={{ fontSize: 10, background: '#FAF9F6', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></Html>}
-        {ap && capas.wifi && [8, 12, 15].map((r, i) => <mesh key={r} position={[0, 2.85, 0]}><sphereGeometry args={[r * 0.55, 24, 16]} />
-          <meshBasicMaterial color="#849580" transparent opacity={0.06 + (2 - i) * 0.02} depthWrite={false} /></mesh>)}
+        {ap && capas.wifi && [8, 15].map((r, i) => <mesh key={r} position={[0, 2.85, 0]}><sphereGeometry args={[r * 0.55, 24, 16]} />
+          <meshBasicMaterial color="#849580" transparent opacity={i ? 0.025 : 0.05} depthWrite={false} /></mesh>)}
       </group>
     })}
   </group>
@@ -70,7 +79,7 @@ export const useAlertas = () => {
     return m }, [p])
 }
 const AL = { no_cumple: '#B3321F', advertencia: '#C98A12' }
-const Badge = ({ a, y = 0 }: { a?: { e: 'no_cumple' | 'advertencia'; txt: string }; y?: number }) => a ? <Html position={[0, y, 0]} center distanceFactor={6}><div style={{ background: AL[a.e], color: '#fff', fontSize: 10, padding: '1px 6px', borderRadius: 8, whiteSpace: 'nowrap', fontWeight: 700 }}>{a.txt}</div></Html> : null
+const Badge = ({ a, y = 0 }: { a?: { e: 'no_cumple' | 'advertencia'; txt: string }; y?: number }) => a ? <Html position={[0, y, 0]} center zIndexRange={[20, 0]}><div style={{ background: AL[a.e], color: '#fff', fontSize: 11, padding: '1px 6px', borderRadius: 8, whiteSpace: 'nowrap', fontWeight: 700 }}>{a.txt}</div></Html> : null
 const cableColor = (c: Cable, bad: Set<string>) => (bad.has(c.id) ? '#B3321F' : COLOR[c.medio])
 function Pulso({ pts }: { pts: THREE.Vector3[] }) {
   const ref = useRef<THREE.Mesh>(null); const curve = useMemo(() => new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), [pts])
@@ -96,7 +105,7 @@ function Rack({ p }: { p: Proyecto }) {
   const ds = p.dispositivos.filter(d => d.rackId === r.id)
   return <group position={[r.x, yPiso(r.piso, explosion), r.z]}>
     <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); select(r.id) }}>
-      <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#252923'} transparent opacity={al ? 0.45 : 0.35} /></mesh>
+      <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#FAF9F6'} transparent opacity={al ? 0.28 : 0.07} depthWrite={false} /><Edges color={al ? AL[al.e] : '#252923'} /></mesh>
     <group position={[0, h + 0.2, 0]}><Badge a={al} /></group>
     {Array.from({ length: r.uTotal }, (_, i) => <mesh key={i} position={[0.29, 0.05 + (i + 0.5) * UH, 0.33]}><boxGeometry args={[0.02, 0.002, 0.002]} /><meshBasicMaterial color="#D5BD91" /></mesh>)}
     {ds.map(d => <Equipo key={d.id} d={d} p={p} sel={sel === d.id} />)}
@@ -110,7 +119,7 @@ function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; se
   const col = m.categoria === 'ups' ? '#3b3f38' : m.categoria === 'patch' ? '#A39E94' : m.categoria === 'switch' ? '#E6D7C8' : '#C9C3B6'
   const poe = m.categoria === 'switch' ? poeDemandaSwitch(p, d.id) : 0
   const ports = (m.categoria === 'switch' || m.categoria === 'patch') ? m.puertos : 0
-  return <group position={[0, y, 0.33]}>
+  return <group position={[0, y, 0.1]}>
     <mesh onClick={e => { e.stopPropagation(); select(d.id) }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel ? '#C46B49' : '#000'} emissiveIntensity={al ? 0.7 : sel ? 0.4 : 0} /></mesh>
     <group position={[0, hh * 0.9 + 0.02, 0.3]}><Badge a={al} /></group>
     {Array.from({ length: ports }, (_, i) => {
@@ -123,15 +132,17 @@ function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; se
       </group>
     })}
     {m.categoria !== 'patch' && m.categoria !== 'organizador' && <mesh position={[-0.28, hh * 0.3, 0.226]}><boxGeometry args={[0.01, 0.01, 0.004]} /><meshStandardMaterial color={encendido ? '#2ecc71' : '#222'} emissive={encendido ? '#2ecc71' : '#000'} emissiveIntensity={encendido ? 2 : 0} /></mesh>}
-    <Html position={[0.36, 0, 0.25]} distanceFactor={4}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FAF9F6cc', padding: '0 3px' }}>{d.id}</div></Html>
+    <Html position={[0.36, 0, 0.25]} distanceFactor={0.9}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FAF9F6cc', padding: '0 3px' }}>{d.id}</div></Html>
   </group>
 }
 export default function Scene3D() {
-  const p = useStore(s => s.p), piso = useStore(s => s.piso)
-  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1)
-  return <Canvas shadows camera={{ position: [34, 26, 34], fov: 40 }} style={{ background: '#F5F2EB' }}>
-    <ambientLight intensity={0.8} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
-    <mesh position={[12, -0.2, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[120, 120]} /><meshStandardMaterial color="#E6D7C8" /></mesh>
+  const p = useStore(s => s.p), piso = useStore(s => s.piso), n0 = nivelCam(useStore.getState().nivel)
+  const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion)
+  // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
+  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5)
+  return <Canvas shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F5F2EB' }}>
+    <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
+    <mesh position={[12, -0.2, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[120, 120]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
     <Rack p={p} /><Cables p={p} /><Rig />
     <Html position={[0, 0, 0]}><span /></Html>

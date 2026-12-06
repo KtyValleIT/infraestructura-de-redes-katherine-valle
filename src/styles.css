@@ -31,3 +31,6 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;lett
 .ph{display:flex;justify-content:space-between;font-size:10px;color:var(--piedra);margin-bottom:14px}
 @page{size:A4;margin:0}
 @media print{.reporte{padding:0}.pagina{box-shadow:none;margin:0;width:auto;min-height:auto;padding:16mm}table{break-inside:auto}tr{break-inside:avoid}.main{overflow:visible!important}.app{display:block!important}}
+
+.portada{justify-content:flex-end!important;gap:6px}.portada .barra{width:64px;height:6px;background:var(--terra);margin:40px 0 16px}.portada h1{font-size:44px!important;line-height:1.05}
+@media print{.portada{min-height:297mm!important;padding:24mm 20mm!important}.pagina{page-break-after:always}}

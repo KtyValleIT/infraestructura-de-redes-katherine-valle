@@ -7,21 +7,22 @@ import { serializar } from '../engine/persist'
 import Plano2D from './Plano2D'
 import { Pill } from './Paginas'
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
-type Sec = 'req' | 'plano' | 'equipos' | 'cableado' | 'energia' | 'red' | 'presupuesto' | 'validacion' | 'supuestos'
-const NOMBRE: Record<Sec, string> = { req: 'Requerimientos y alcance', plano: 'Plano 2D', equipos: 'Equipamiento y rack', cableado: 'Cableado', energia: 'Energía, UPS y térmica', red: 'Topología lógica y VLAN', presupuesto: 'Presupuesto', validacion: 'Validación normativa', supuestos: 'Supuestos y limitaciones' }
+type Sec = 'req' | 'tres' | 'plano' | 'equipos' | 'cableado' | 'energia' | 'red' | 'presupuesto' | 'validacion' | 'supuestos'
+const NOMBRE: Record<Sec, string> = { req: 'Requerimientos y alcance', tres: 'Capturas del modelo 3D', plano: 'Plano 2D', equipos: 'Equipamiento y rack', cableado: 'Cableado', energia: 'Energía, UPS y térmica', red: 'Topología lógica y VLAN', presupuesto: 'Presupuesto', validacion: 'Validación normativa', supuestos: 'Supuestos y limitaciones' }
 const PRESETS: Record<string, { t: string; s: Sec[]; tecnico: boolean }> = {
-  ejecutivo: { t: 'Propuesta ejecutiva', s: ['req', 'plano', 'presupuesto', 'supuestos'], tecnico: false },
-  tecnico: { t: 'Memoria técnica', s: ['req', 'plano', 'equipos', 'cableado', 'energia', 'red', 'validacion', 'supuestos'], tecnico: true },
+  ejecutivo: { t: 'Propuesta ejecutiva', s: ['req', 'tres', 'plano', 'presupuesto', 'supuestos'], tecnico: false },
+  tecnico: { t: 'Memoria técnica', s: ['req', 'tres', 'plano', 'equipos', 'cableado', 'energia', 'red', 'validacion', 'supuestos'], tecnico: true },
   auditoria: { t: 'Informe de validación normativa', s: ['req', 'cableado', 'validacion', 'supuestos'], tecnico: true },
   cotizacion: { t: 'Cotización comercial', s: ['equipos', 'presupuesto', 'supuestos'], tecnico: false },
-  integral: { t: 'Informe integral', s: ['req', 'plano', 'equipos', 'cableado', 'energia', 'red', 'presupuesto', 'validacion', 'supuestos'], tecnico: true },
+  integral: { t: 'Informe integral', s: ['req', 'tres', 'plano', 'equipos', 'cableado', 'energia', 'red', 'presupuesto', 'validacion', 'supuestos'], tecnico: true },
 }
 const Pag = ({ n, titulo, children, proy, ver }: { n: string; titulo: string; children: ReactNode; proy: string; ver: string }) =>
   <section className="pagina"><div className="ph"><span>NEXORA · {proy}</span><span>v{ver}</span></div><h2>{n}. {titulo}</h2>{children}</section>
 
 export default function Informes() {
-  const { p, esc, importar, reiniciar, guardadoEn } = useStore()
-  const [tipo, setTipo] = useState('ejecutivo'), [secs, setSecs] = useState<Sec[]>(PRESETS.ejecutivo.s)
+  const { p, esc, importar, reiniciar, guardadoEn, capturas, borrarCaptura } = useStore()
+  const tp = new URLSearchParams(location.search).get('informe') ?? 'ejecutivo'
+  const [tipo, setTipo] = useState(PRESETS[tp] ? tp : 'ejecutivo'), [secs, setSecs] = useState<Sec[]>((PRESETS[tp] ?? PRESETS.ejecutivo).s)
   const [resp, setResp] = useState(''), [ver, setVer] = useState('1.0'), [msg, setMsg] = useState('')
   const hs = validar(p), r = resumen(hs), b = presupuesto(p), rack = p.racks[0], m = metricasRack(p, rack), u = cargaUPS(p)
   const fecha = new Date().toLocaleDateString('es-CL')
@@ -35,7 +36,11 @@ export default function Informes() {
   const leer = async (f?: File) => { if (!f) return; setMsg(importar(await f.text()) ? 'Proyecto importado.' : 'Archivo inválido: no es un proyecto NEXORA.') }
   const body: Record<Sec, ReactNode> = {
     req: <><p>Cliente: <b>{p.cliente}</b>. Crecimiento solicitado: {p.crecimiento * 100} %. Presupuesto del cliente: {clp(p.presupuestoClienteCLP)} (con IVA). Respaldo energético: UPS en rack.</p>
-      <p>{p.dispositivos.filter(d => !d.modeloId).length} dispositivos finales, {p.cables.length} enlaces, {p.racks.length} rack(s), 2 pisos.</p></>,
+      <p>{p.dispositivos.filter(d => !d.modeloId).length} dispositivos finales, {p.cables.length} enlaces, {p.racks.length} rack(s), {Math.max(...p.dispositivos.map(d => d.piso))} piso(s).</p>
+      {p.textoOriginal && <><h4>Requerimiento original (trazabilidad)</h4><blockquote style={{ margin: 0, padding: '8px 14px', borderLeft: '3px solid #C46B49', background: '#FAF9F6', fontStyle: 'italic' }}>{p.textoOriginal}</blockquote></>}
+      {p.supuestos && p.supuestos.length > 0 && <><h4>Supuestos adoptados al dimensionar</h4><ul>{p.supuestos.map(x => <li key={x}>{x}</li>)}</ul></>}
+      {!p.textoOriginal && <p className="note">Proyecto de demostración: sin requerimiento original cargado. Usa «Requerimientos» para generar una propuesta con trazabilidad.</p>}</>,
+    tres: capturas.length ? <>{capturas.map((c, k) => <figure key={k} style={{ margin: '0 0 12px' }}><img src={c} style={{ width: '100%', height: '95mm', objectFit: 'cover', borderRadius: 4, display: 'block' }} /><figcaption className="note">Vista 3D #{k + 1} · captura del modelo, no render fotográfico <button className="btn noprint" onClick={() => borrarCaptura(k)}>Quitar</button></figcaption></figure>)}</> : <p className="note">Sin capturas. En Entorno 3D usa «Capturar» para guardar vistas (se incluyen aquí).</p>,
     plano: <div style={{ transform: 'scale(.8)', transformOrigin: 'top left' }}><Plano2D /></div>,
     equipos: <><table><thead><tr><th>Equipo</th><th>Modelo</th><th>U</th><th>Peso</th><th>Precio neto</th><th>Origen</th></tr></thead><tbody>
       {p.dispositivos.filter(d => d.modeloId).map(d => { const x = modelo(d.modeloId); return <tr key={d.id + d.uPos}><td>{d.id}</td><td>{x.fabricante} {x.modelo}</td><td>{x.u}</td><td>{x.pesoKg} kg</td><td>{clp(x.precioCLPNeto)}</td><td>{x.precioOrigen}</td></tr> })}</tbody></table>
@@ -52,7 +57,7 @@ export default function Informes() {
     validacion: <><p>{r.total} criterios: {r.cumple} cumplen, {r.no} no cumplen, {r.adv} advertencias, {r.pend} pendientes.</p>
       {r.criticos > 0 && <p className="warn">Diseño con {r.criticos} incumplimiento(s) crítico(s): BORRADOR PARA REVISIÓN, no recomendado para implementar.</p>}
       <table><thead><tr><th>Código</th><th>Elemento</th><th>Calculado</th><th>Límite</th><th>Resultado</th>{pre.tecnico && <th>Acción correctiva</th>}</tr></thead><tbody>
-        {hs.filter(h => h.estado !== 'cumple').map(h => <tr key={h.codigo}><td>{h.codigo}</td><td>{h.elemento}</td><td>{h.calculado ?? '—'} {h.unidad}</td><td>{h.limite ?? '—'}</td><td><Pill e={h.estado} /></td>{pre.tecnico && <td>{h.recomendacion}</td>}</tr>)}</tbody></table></>,
+        {hs.filter(h => h.estado !== 'cumple').map(h => <tr key={h.codigo}><td style={{ whiteSpace: 'nowrap' }}>{h.codigo}</td><td>{h.elemento}</td><td>{h.calculado ?? '—'} {h.unidad}</td><td>{h.limite ?? '—'}</td><td><Pill e={h.estado} /></td>{pre.tecnico && <td>{h.recomendacion}</td>}</tr>)}</tbody></table></>,
     supuestos: <ul><li>Datos de demostración ficticios; catálogo referencial con precios estimados.</li><li>Cobertura WiFi y térmica: estimaciones simplificadas, no estudios profesionales.</li><li>Simulación lógica por grafos; no emula protocolos.</li><li>Numerales normativos pendientes de verificar contra la edición vigente.</li><li>Este documento no es una certificación ANSI/TIA, ISO, IEEE ni SEC.</li></ul>,
   }
   return <div><div className="pad noprint"><h1>Informes</h1>
@@ -65,7 +70,7 @@ export default function Informes() {
     <button className="btn" onClick={() => confirm('¿Descartar cambios y volver a la demo?') && reiniciar()}>Reiniciar demo</button>
     <p className="note">{msg} {guardadoEn ? `Autoguardado: ${new Date(guardadoEn).toLocaleTimeString('es-CL')}` : 'Autoguardado local activo (localStorage).'} El PDF se genera con el diálogo de impresión del navegador (A4).</p></div>
     <div className="reporte">
-      <section className="pagina portada"><div className="logo" style={{ color: '#C46B49' }}>NEXORA</div><h1>{pre.t}</h1><h3>{p.nombre}</h3>
+      <section className="pagina portada"><div className="logo" style={{ color: '#C46B49', fontSize: 22 }}>NEXORA <span style={{ fontWeight: 500, letterSpacing: 0, fontSize: 12, color: '#6b665c' }}>Network Architecture Studio</span></div><div className="barra" /><h1>{pre.t}</h1><h3>{p.nombre}</h3>
         <p>Cliente: {p.cliente}<br />Responsable: {resp || '—'}<br />Fecha: {fecha} · Versión {ver}</p>
         {r.criticos > 0 && <p className="warn">BORRADOR PARA REVISIÓN · {r.criticos} incumplimiento(s) crítico(s) pendiente(s)</p>}
         <p className="note">From requirements to reality. · DATOS DE DEMOSTRACIÓN</p></section>

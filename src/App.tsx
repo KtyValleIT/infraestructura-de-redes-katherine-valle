@@ -1,4 +1,4 @@
-import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye } from 'lucide-react'
+import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Camera, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye } from 'lucide-react'
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useStore, type Vista } from './store'
 import { validar, resumen } from './engine/validate'
@@ -72,8 +72,8 @@ function Presentacion() {
     <button className="btn" onClick={() => { st.togglePresent(); document.fullscreenElement && document.exitFullscreen() }}>Salir</button></div>
 }
 export default function App() {
-  const { undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
-  const [col, setCol] = useState(false)
+  const { capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
+  const [col, setCol] = useState(false), [msgCap, setMsgCap] = useState('')
   useEffect(() => { const k = (e: KeyboardEvent) => { if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
     if (e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() } else if (e.key === 'y') { e.preventDefault(); redo() } }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
@@ -98,6 +98,7 @@ export default function App() {
           <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}><Tag size={12} /> Etiquetas</button>
           <button className={'btn' + (capas.xray ? ' on' : '')} onClick={() => capa('xray')}><ScanEye size={12} /> Rayos X</button>
           <button className={'btn' + (capas.auditoria ? ' on' : '')} onClick={() => capa('auditoria')}><ShieldCheck size={12} /> Solo auditoría</button>
+          <button className="btn" onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')}><Camera size={12} /> Capturar</button>{msgCap && <span style={{ fontSize: 11, alignSelf: 'center' }}>{msgCap}</span>}
           <label style={{ fontSize: 12 }}><Layers size={12} /> Explosión <input type="range" min={0} max={1} step={0.05} value={explosion} onChange={e => setExplosion(+e.target.value)} /></label></div>
         <div style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
       {presentacion && <Presentacion />}
