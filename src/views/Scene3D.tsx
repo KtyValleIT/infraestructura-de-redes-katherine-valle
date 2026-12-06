@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, Line, Html, Edges } from '@react-three/drei'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
 import { validar } from '../engine/validate'
@@ -28,13 +28,23 @@ const nivelCam = (nivel: number) => {
   }
   return NIVELES[Math.min(nivel, 3) - 1]
 }
+const V3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2])
+/** La cámara se anima SOLO al cambiar de nivel/foco (≈1,8 s) y luego se libera para que la rueda/arrastre del usuario funcionen. */
 function Rig() {
-  const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco); const { camera } = useThree(); const c = useRef<any>(null)
-  useFrame(() => {
-    const n = foco ?? nivelCam(nivel); camera.position.lerp(new THREE.Vector3(...(n.pos as [number, number, number])), 0.06)
-    if (c.current) { c.current.target.lerp(new THREE.Vector3(...(n.tgt as [number, number, number])), 0.06); c.current.update() }
+  const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco), explosion = useStore(s => (s.nivel >= 4 ? s.explosion : 0))
+  const { camera } = useThree(); const c = useRef<any>(null), t = useRef(0), primera = useRef(true)
+  const key = foco ? JSON.stringify(foco) : `n${nivel}:${explosion}`
+  useEffect(() => { t.current = 0 }, [key])
+  useFrame((_, dt) => {
+    if (!c.current) return
+    const n = foco ?? nivelCam(nivel)
+    if (primera.current) { primera.current = false; camera.position.copy(V3(n.pos)); c.current.target.copy(V3(n.tgt)); c.current.update(); return }
+    if (t.current > 1.8) return
+    t.current += dt
+    const k = 1 - Math.exp(-5 * dt)
+    camera.position.lerp(V3(n.pos), k); c.current.target.lerp(V3(n.tgt), k); c.current.update()
   })
-  return <OrbitControls ref={c} makeDefault maxPolarAngle={Math.PI / 2.05} target={nivelCam(useStore.getState().nivel).tgt as [number, number, number]} />
+  return <OrbitControls ref={c} makeDefault enableDamping dampingFactor={0.12} zoomSpeed={1.1} minDistance={0.25} maxDistance={90} maxPolarAngle={Math.PI / 2.05} />
 }
 const Muro = ({ a, b, h = H, op, vidrio }: { a: [number, number]; b: [number, number]; h?: number; op: number; vidrio?: boolean }) => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
