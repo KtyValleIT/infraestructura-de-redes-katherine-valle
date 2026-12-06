@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import PaletaEdicion, { NOMBRE_HERR } from './Paleta'
+import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, PanelHerramientas, NOMBRE_HERR } from './Controles'
+import { Cable, Wifi, Tag } from 'lucide-react'
 import Arquitectura2D from './Arquitectura2D'
 import { plantaDe } from '../engine/planta'
 import { useStore } from '../store'
@@ -49,21 +50,27 @@ export default function Plano2D() {
   const VW = W * S + 130, VH = D * S + 205
 
   return <div style={{ padding: 20, position: 'relative' }}>
-    <div className="float noprint" style={{ position: 'static', display: 'flex' }}>
-      {pisos.map(n => <button key={n} className={'btn' + (n === piso ? ' on' : '')} onClick={() => setPiso(n)}>Piso {n}</button>)}
-      <button className={'btn' + (capas.cables ? ' on' : '')} onClick={() => capa('cables')}>Cables</button>
-      <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}>WiFi</button>
-      <label style={{ fontSize: 12, alignSelf: 'center', opacity: capas.wifi ? 1 : 0.4 }}>Intensidad WiFi <input type="range" min={0.1} max={2} step={0.1} value={wifiOp} disabled={!capas.wifi} onChange={e => setWifiOp(+e.target.value)} style={{ width: 80 }} /></label>
-      <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}>Etiquetas</button>
-      <PaletaEdicion arquitectura />
+    <div className="ctrl" style={{ position: 'static', marginBottom: 12 }}>
+      <Barra>
+        <Grupo t="Piso"><Seg items={pisos.map(n => ({ k: n, t: `Piso ${n}` }))} activo={k => k === piso} onPick={setPiso} /></Grupo>
+        <Grupo t="Capas">
+          <Tgl on={capas.cables} onClick={() => capa('cables')} icon={<Cable size={14} />} t="Cables" />
+          <Tgl on={capas.wifi} onClick={() => capa('wifi')} icon={<Wifi size={14} />} t="WiFi" />
+          <Tgl on={capas.etiquetas} onClick={() => capa('etiquetas')} icon={<Tag size={14} />} t="Etiquetas" />
+        </Grupo>
+        <Grupo t="Ajustes"><Desliz icon={<Wifi size={13} />} t="Intensidad" tip="Intensidad visual de la cobertura WiFi estimada" value={wifiOp} min={0.1} max={2} step={0.1} onChange={setWifiOp} off={!capas.wifi} /></Grupo>
+        <Grupo t="Edición"><BotonEditar /></Grupo>
+      </Barra>
     </div>
-    <svg ref={svgRef} onPointerMove={mueve} onPointerUp={suelta} onClick={clicPlano} viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{ background: '#F5F2EB', marginTop: 12, touchAction: editar ? 'none' : undefined, cursor: editar && herramienta ? 'crosshair' : undefined, borderRadius: 8, maxWidth: VW * 1.4 }}>
+    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+    <PanelHerramientas arquitectura pista={herramienta === 'muro' || herramienta === 'ambiente' ? (trazo ? 'Clic para fijar el punto final.' : 'Clic para fijar el punto inicial.') : herramienta === 'puerta' || herramienta === 'ventana' ? 'Clic sobre un muro.' : undefined} />
+    <svg ref={svgRef} onPointerMove={mueve} onPointerUp={suelta} onClick={clicPlano} viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{ flex: 1, minWidth: 0, background: '#F5F2EB', touchAction: editar ? 'none' : undefined, cursor: editar && herramienta ? 'crosshair' : undefined, borderRadius: 8, maxWidth: VW * 1.4 }}>
       <defs>
         <pattern id="rejilla" width={S} height={S} patternUnits="userSpaceOnUse"><path d={`M${S} 0H0V${S}`} fill="none" stroke="#E8E0D0" strokeWidth={0.7} /></pattern>
         <radialGradient id="wifi"><stop offset="0%" stopColor="#849580" stopOpacity={0.34} /><stop offset="100%" stopColor="#849580" stopOpacity={0.02} /></radialGradient>
       </defs>
       <text x={60} y={26} fontSize={15} fontWeight={800} fill={GRAF}>Planta · piso {piso}</text>
-      <text x={60} y={42} fontSize={10} fill={editar ? '#C46B49' : '#8a8478'} fontWeight={editar ? 700 : 400}>{editar ? (herramienta ? `${herramienta === 'muro' || herramienta === 'ambiente' ? (trazo ? 'Clic para fijar el punto final' : 'Clic para fijar el punto inicial') : herramienta === 'puerta' || herramienta === 'ventana' ? 'Clic sobre un muro' : 'Clic en el plano para colocar'}: ${NOMBRE_HERR(herramienta)} · Esc cancela` : 'Modo edición: arrastra equipos y racks · elige una herramienta · selecciona y pulsa Eliminar') : 'Planta tipo estimada · cotas y distancias no calibradas con plano real'}</text>
+      <text x={60} y={42} fontSize={10} fill={editar ? '#C46B49' : '#8a8478'} fontWeight={editar ? 700 : 400}>{editar ? 'Planta tipo estimada · modo edición' : 'Planta tipo estimada · cotas y distancias no calibradas con plano real'}</text>
       <g transform="translate(60,64)">
         {/* piso y rejilla */}
         <rect width={W * S} height={D * S} fill={PISO} /><rect width={W * S} height={D * S} fill="url(#rejilla)" />
@@ -130,6 +137,7 @@ export default function Plano2D() {
         </g>
       </g>
     </svg>
+    </div>
     <p className="note">Plano esquemático paramétrico (datos de demostración). Símbolos propios de NEXORA, no son marcas ni símbolos registrados de fabricantes. Medidas no calibradas con plano real: no válidas para cumplimiento dimensional definitivo. Colores de cables = convención gráfica del programa.</p>
   </div>
 }

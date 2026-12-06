@@ -8,7 +8,7 @@ import { useSim } from './views/useSim'
 import { largoPermanente, largoCanal, metricasRack, poeDemandaSwitch } from './engine/calc'
 import { eliminable } from './engine/edicion'
 import { plantaDe, areaAmbiente, largoMuro, murosCruzados } from './engine/planta'
-import PaletaEdicion from './views/Paleta'
+import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, PanelHerramientas } from './views/Controles'
 import Scene3D from './views/Scene3D'
 import Plano2D from './views/Plano2D'
 import { Topologia, Comparador, PASOS } from './views/Extra'
@@ -92,6 +92,9 @@ export default function App() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
   const r = resumen(validar(p))
   const es3d = vista === '3d' || vista === 'rack'
+  useEffect(() => { if (!es3d) return
+    const k = (e: KeyboardEvent) => { if (/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (/^[1-5]$/.test(e.key)) setNivel(+e.key) }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [es3d, setNivel])
   const vv = vista === 'rack' ? '3d' : vista
   return <div className={'app' + (sel ? '' : ' nosel')}>
     <header className="top"><div className="logo"><Box size={20} color="#C46B49" />NEXORA</div><span>{p.nombre}</span><span className="sp" />
@@ -104,22 +107,28 @@ export default function App() {
     <main className="main">
       {vv === 'resumen' && <Resumen />}{vv === 'etiquetas' && <Etiquetas />}{vv === 'plan' && <Plan />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
       {es3d && <>
-        <div className="float">
-          <span style={{ fontSize: 11, opacity: 0.6 }}>Zoom:</span>
-          {['Edificio', 'Piso', 'Sala telecom.', 'Rack', 'Puerto'].map((t, i) => <button key={t} className={'btn' + (nivel === i + 1 ? ' on' : '')} onClick={() => setNivel(i + 1)}>{i + 1}·{t}</button>)}
-          {(() => { const N = Math.max(...p.dispositivos.map(d => d.piso), 1), todos = Array.from({ length: N }, (_, i) => i + 1), sel3 = ver3d.length ? ver3d : todos
-            const tog = (n: number) => { const x = sel3.includes(n) ? sel3.filter(v => v !== n) : [...sel3, n].sort(); setVer3d(x.length === 0 || x.length === N ? [] : x) }
-            return <><span style={{ fontSize: 11, opacity: 0.6, marginLeft: 6 }}>Mostrar:</span><button className={'btn' + (!ver3d.length ? ' on' : '')} title="Mostrar todo el edificio" onClick={() => setVer3d([])}>Todos</button>
-              {todos.map(n => <button key={n} className={'btn' + (ver3d.length && ver3d.includes(n) ? ' on' : '')} title="Activar/desactivar este piso (puedes combinar)" onClick={() => ver3d.length ? tog(n) : setVer3d([n])}>Piso {n}</button>)}</> })()}
-          <button className={'btn' + (capas.cables ? ' on' : '')} onClick={() => capa('cables')}><Cable size={12} /> Cables</button>
-          <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}><Wifi size={12} /> WiFi</button>
-          <label style={{ fontSize: 12, opacity: capas.wifi ? 1 : 0.4 }} title="Intensidad visual de la cobertura WiFi estimada"><Wifi size={12} /> Intensidad <input type="range" min={0.1} max={2} step={0.1} value={wifiOp} disabled={!capas.wifi} onChange={e => setWifiOp(+e.target.value)} style={{ width: 80 }} /></label>
-          <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}><Tag size={12} /> Etiquetas</button>
-          <button className={'btn' + (capas.xray ? ' on' : '')} onClick={() => capa('xray')}><ScanEye size={12} /> Rayos X</button>
-          <button className={'btn' + (capas.auditoria ? ' on' : '')} onClick={() => capa('auditoria')}><ShieldCheck size={12} /> Solo auditoría</button>
-          <button className="btn" onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')}><Camera size={12} /> Capturar</button>{msgCap && <span style={{ fontSize: 11, alignSelf: 'center' }}>{msgCap}</span>}
-          <PaletaEdicion pista />
-          <label style={{ fontSize: 12 }}><Layers size={12} /> Explosión <input type="range" min={0} max={1} step={0.05} value={explosion} onChange={e => setExplosion(+e.target.value)} /></label></div>
+        <div className="ctrl">
+          <Barra>
+            <Grupo t="Zoom"><Seg items={[{ k: 1, t: 'Edificio' }, { k: 2, t: 'Piso' }, { k: 3, t: 'Sala' }, { k: 4, t: 'Rack' }, { k: 5, t: 'Puerto' }].map(i => ({ ...i, tip: `${i.t} · tecla ${i.k}` }))} activo={k => nivel === k} onPick={setNivel} /></Grupo>
+            {(() => { const N = Math.max(...p.dispositivos.map(d => d.piso), 1), todos = Array.from({ length: N }, (_, i) => i + 1), sel3 = ver3d.length ? ver3d : todos
+              const pick = (k: number) => { if (k === 0) return setVer3d([]); if (!ver3d.length) return setVer3d([k]); const x = sel3.includes(k) ? sel3.filter(v => v !== k) : [...sel3, k].sort(); setVer3d(x.length === 0 || x.length === N ? [] : x) }
+              return <Grupo t="Pisos"><Seg items={[{ k: 0, t: 'Todos', tip: 'Todo el edificio' }, ...todos.map(n => ({ k: n, t: `P${n}`, tip: `Piso ${n} (puedes combinar pisos)` }))]} activo={k => (k === 0 ? !ver3d.length : ver3d.includes(k))} onPick={pick} /></Grupo> })()}
+            <Grupo t="Capas">
+              <Tgl on={capas.cables} onClick={() => capa('cables')} icon={<Cable size={14} />} t="Cables" />
+              <Tgl on={capas.wifi} onClick={() => capa('wifi')} icon={<Wifi size={14} />} t="WiFi" />
+              <Tgl on={capas.etiquetas} onClick={() => capa('etiquetas')} icon={<Tag size={14} />} t="Etiquetas" />
+              <Tgl on={capas.xray} onClick={() => capa('xray')} icon={<ScanEye size={14} />} t="Rayos X" tip="Muros translúcidos" />
+              <Tgl on={capas.auditoria} onClick={() => capa('auditoria')} icon={<ShieldCheck size={14} />} t="Auditoría" tip="Solo elementos con hallazgos" />
+            </Grupo>
+            <Grupo t="Ajustes">
+              <Desliz icon={<Wifi size={13} />} t="Intensidad" tip="Intensidad visual de la cobertura WiFi estimada" value={wifiOp} min={0.1} max={2} step={0.1} onChange={setWifiOp} off={!capas.wifi} />
+              <Desliz icon={<Layers size={13} />} t="Explosión" tip="Separa los pisos" value={explosion} min={0} max={1} step={0.05} onChange={setExplosion} />
+              <Tgl on={false} onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')} icon={<Camera size={14} />} t="Capturar" tip="Guarda una imagen del 3D para el informe" />{msgCap && <span style={{ fontSize: 11 }}>{msgCap}</span>}
+            </Grupo>
+            <Grupo t="Edición"><BotonEditar /></Grupo>
+          </Barra>
+          <PanelHerramientas />
+        </div>
         <div style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
       {presentacion && <Presentacion />}
     </main>
