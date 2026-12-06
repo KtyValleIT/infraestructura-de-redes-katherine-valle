@@ -1,4 +1,4 @@
-import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye } from 'lucide-react'
+import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye } from 'lucide-react'
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useStore, type Vista } from './store'
 import { validar, resumen } from './engine/validate'
@@ -11,6 +11,7 @@ import Plano2D from './views/Plano2D'
 import { Topologia, Comparador, PASOS } from './views/Extra'
 import Requerimientos from './views/Requerimientos'
 import Simulacion from './views/Simulacion'
+import { Etiquetas, Plan } from './views/Extra2'
 import Informes from './views/Informes'
 import { Resumen, Auditoria, Presupuesto, Inventario, Pill } from './views/Paginas'
 
@@ -23,10 +24,14 @@ const NAV: [string, [Vista, string, any][]][] = [
   ['Proyecto', [['resumen', 'Resumen', Home], ['requerimientos', 'Requerimientos', ClipboardList]]],
   ['Diseño', [['plano', 'Plano 2D', Map], ['3d', 'Entorno 3D', Box], ['rack', 'Racks', Server], ['topologia', 'Topología lógica', Network]]],
   ['Ingeniería', [['comparador', 'Comparar equipos', Scale], ['simulacion', 'Simulación de fallos', Zap], ['auditoria', 'Normativas y auditoría', ShieldCheck]]],
-  ['Gestión', [['presupuesto', 'Presupuesto', Wallet], ['inventario', 'Inventario', Package], ['informes', 'Informes PDF', FileText]]],
+  ['Gestión', [['presupuesto', 'Presupuesto', Wallet], ['inventario', 'Inventario', Package], ['etiquetas', 'Etiquetas QR', QrCode], ['plan', 'Plan y Gantt', CalendarRange], ['informes', 'Informes PDF', FileText]]],
 ]
+function MoverRack({ id, x, z, mover }: { id: string; x: number; z: number; mover: (id: string, x: number, z: number) => void }) {
+  const [nx, setX] = useState(x), [nz, setZ] = useState(z)
+  return <div className="note" style={{ marginTop: 8 }}><b>Reubicar rack (m, planta 24 × 14)</b><br />x <input type="number" step={0.5} value={nx} onChange={e => setX(+e.target.value)} style={{ width: 60 }} /> z <input type="number" step={0.5} value={nz} onChange={e => setZ(+e.target.value)} style={{ width: 60 }} /> <button className="btn" onClick={() => mover(id, Math.min(23, Math.max(1, nx)), Math.min(13, Math.max(1, nz)))}>Mover y recalcular cables</button></div>
+}
 function Inspector() {
-  const { sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar } = useStore()
+  const { moverRack, sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar } = useStore()
   const sim = useSim()
   if (!sel) return null
   const hs = validar(p)
@@ -36,7 +41,7 @@ function Inspector() {
   return <aside className="insp"><button className="btn" style={{ float: 'right' }} onClick={() => select(null)}>×</button>
     {portM && <><h3>Puerto {sel}</h3><K a="Dispositivo" b={portM[1]} /><K a="Estado de enlace" b={Number(portM[2]) <= p.cables.filter(c => c.destino === portM[1]).length ? 'Activo (simulado)' : 'Sin conexión'} /><K a="Cable" b={p.cables.filter(c => c.destino === portM[1])[Number(portM[2]) - 1]?.id ?? '—'} /><K a="VLAN / modo" b="access (según dispositivo final)" /></>}
     {(rack || dev) && !cab && <button className="btn" style={{ marginBottom: 8 }} onClick={() => localizar(sel)}>Localizar en 3D</button>}
-    {rack && (() => { const m = metricasRack(p, rack); return <><h3>{rack.id}</h3><K a="Ocupación" b={`${m.uOcupadas}/${rack.uTotal} U (${(m.ocupacion * 100).toFixed(0)}%)`} /><K a="Peso" b={`${m.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><K a="Consumo (propio+PoE)" b={`${m.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${m.btuh.toFixed(0)} BTU/h`} /><K a="Puertos" b={`${m.usados}/${m.puertos}`} /><div className="note">Valores calculados desde el inventario del proyecto.</div></> })()}
+    {rack && (() => { const m = metricasRack(p, rack); return <><h3>{rack.id}</h3><K a="Ocupación" b={`${m.uOcupadas}/${rack.uTotal} U (${(m.ocupacion * 100).toFixed(0)}%)`} /><K a="Peso" b={`${m.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><K a="Consumo (propio+PoE)" b={`${m.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${m.btuh.toFixed(0)} BTU/h`} /><K a="Puertos" b={`${m.usados}/${m.puertos}`} /><MoverRack id={rack.id} x={rack.x} z={rack.z} mover={moverRack} /><div className="note">Valores calculados desde el inventario del proyecto.</div></> })()}
     {cab && <><h3>{cab.id}</h3><K a="Medio" b={cab.medio} /><K a="Origen → destino" b={`${cab.origen} → ${cab.destino}`} /><K a="Enlace permanente" b={largoPermanente(cab).toFixed(1) + ' m (≤90)'} /><K a="Canal" b={largoCanal(cab).toFixed(1) + ' m (≤100)'} />
       {hs.filter(h => h.elemento === cab.id).map(h => <div key={h.codigo} style={{ margin: '8px 0' }}><Pill e={h.estado} /> <small>{h.explicacion}</small></div>)}
       <button className="btn" onClick={() => localizar(sel)}>Localizar en 3D</button>{' '}
@@ -67,20 +72,24 @@ function Presentacion() {
     <button className="btn" onClick={() => { st.togglePresent(); document.fullscreenElement && document.exitFullscreen() }}>Salir</button></div>
 }
 export default function App() {
-  const { vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
+  const { undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent } = useStore()
   const [col, setCol] = useState(false)
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
+    if (e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() } else if (e.key === 'y') { e.preventDefault(); redo() } }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
   const r = resumen(validar(p))
   const es3d = vista === '3d' || vista === 'rack'
   const vv = vista === 'rack' ? '3d' : vista
   return <div className={'app' + (sel ? '' : ' nosel')}>
     <header className="top"><div className="logo"><Box size={20} color="#C46B49" />NEXORA</div><span>{p.nombre}</span><span className="sp" />
       <span className="tag">{r.criticos ? `${r.criticos} críticos` : 'Sin críticos'} · {r.no} no cumplen · {r.adv} adv.</span>
+      <button className="btn" title="Deshacer (Ctrl+Z)" disabled={!past.length} onClick={undo}><Undo2 size={14} /></button><button className="btn" title="Rehacer (Ctrl+Y)" disabled={!future.length} onClick={redo}><Redo2 size={14} /></button>
       <button className="btn" onClick={() => setVista('informes')}>Exportar PDF</button>
       <button className="btn p" onClick={() => { togglePresent(); document.documentElement.requestFullscreen?.().catch(() => {}) }}><Presentation size={14} /> Presentar</button></header>
     <nav className={'side' + (col ? ' c' : '')}><button className="nav" onClick={() => setCol(!col)}><PanelLeft size={18} />{!col && 'Contraer'}</button>
       {NAV.map(([g, items]) => <div key={g}><h6>{col ? '' : g}</h6>{items.map(([id, t, I]) => <button key={id} className={'nav' + (vista === id ? ' on' : '')} onClick={() => { setVista(id); if (id === 'rack') setNivel(4) }}><I size={18} />{!col && t}</button>)}</div>)}</nav>
     <main className="main">
-      {vv === 'resumen' && <Resumen />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
+      {vv === 'resumen' && <Resumen />}{vv === 'etiquetas' && <Etiquetas />}{vv === 'plan' && <Plan />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
       {es3d && <>
         <div className="float">
           {['Edificio', 'Piso', 'Sala telecom.', 'Rack', 'Puerto'].map((t, i) => <button key={t} className={'btn' + (nivel === i + 1 ? ' on' : '')} onClick={() => setNivel(i + 1)}>{i + 1}·{t}</button>)}
