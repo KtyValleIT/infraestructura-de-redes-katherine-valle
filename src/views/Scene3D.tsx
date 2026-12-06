@@ -127,8 +127,9 @@ function Cables({ p }: { p: Proyecto }) {
     </group>
   })}</>
 }
-function Rack({ p }: { p: Proyecto }) {
-  const r = p.racks[0], { select, sel, explosion } = useStore(); const h = r.uTotal * UH, al = useAlertas()[r.id]
+function Rack({ p }: { p: Proyecto }) { return <>{p.racks.map(r => <RackUno key={r.id} p={p} r={r} />)}</> }
+function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
+  const { select, sel, explosion } = useStore(); const h = r.uTotal * UH, al = useAlertas()[r.id]
   const ds = p.dispositivos.filter(d => d.rackId === r.id)
   return <group position={[r.x, yPiso(r.piso, explosion), r.z]}>
     <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); select(r.id) }}>

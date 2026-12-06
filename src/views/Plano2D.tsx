@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { validar } from '../engine/validate'
 import { modelo } from '../engine/catalog'
@@ -7,6 +7,7 @@ import { useSim } from './useSim'
 import { COLOR, useAlertas } from './Scene3D'
 import { Icono, ETIQUETA_ICONO, type TipoIcono } from './iconos'
 import type { Dispositivo } from '../engine/types'
+import { TIPOS_FINAL, eliminable, type TipoFinal } from '../engine/edicion'
 
 const S = 34 // px por metro
 const W = 24, D = 14 // planta tipo estimada (m)
@@ -32,15 +33,27 @@ const Sala = ({ x, z, t, a }: { x: number; z: number; t: string; a: number }) =>
 </g>
 
 export default function Plano2D() {
-  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp } = useStore()
+  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, setHerramienta, colocar, moverFinal, moverRack, quitar } = useStore()
+  const [editar, setEditar] = useState(false), svgRef = useRef<SVGSVGElement>(null)
+  const [drag, setDrag] = useState<{ id: string; rack: boolean; x: number; z: number; mov: boolean } | null>(null)
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   const sim = useSim(), al = useAlertas()
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1)
   const devs = p.dispositivos.filter(d => d.piso === piso)
   const fin = devs.filter(d => !d.rackId)
-  const rack = p.racks.find(r => r.piso === piso)
-  const enRack = rack ? p.dispositivos.filter(d => d.rackId === rack.id && d.modeloId && modelo(d.modeloId).categoria !== 'organizador') : []
-  const chips = Object.values(enRack.reduce((a, d) => { const t = tipoDe(d); (a[t] ??= { t, n: 0, id: d.id }).n++; return a }, {} as Record<string, { t: TipoIcono; n: number; id: string }>))
+  const racksPiso = p.racks.filter(r => r.piso === piso)
+  const chipsDe = (rackId: string) => Object.values(p.dispositivos.filter(d => d.rackId === rackId && d.modeloId && modelo(d.modeloId).categoria !== 'organizador')
+    .reduce((a, d) => { const t = tipoDe(d); (a[t] ??= { t, n: 0, id: d.id }).n++; return a }, {} as Record<string, { t: TipoIcono; n: number; id: string }>))
+  const pos = (id: string, x: number, z: number) => (drag?.id === id && drag.mov ? { x: drag.x, z: drag.z } : { x, z })
+  const aM = (e: { clientX: number; clientY: number }) => { const sv = svgRef.current!, pt = sv.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(sv.getScreenCTM()!.inverse()); return { x: (q.x - 60) / S, z: (q.y - 64) / S } }
+  const iniciaArrastre = (e: React.PointerEvent, id: string, rack: boolean, x: number, z: number) => { if (!editar || herramienta) return; e.stopPropagation(); svgRef.current?.setPointerCapture(e.pointerId); setDrag({ id, rack, x, z, mov: false }) }
+  const mueve = (e: React.PointerEvent) => { if (!drag) return; const m = aM(e); setDrag({ ...drag, x: Math.min(W - 0.5, Math.max(0.5, m.x)), z: Math.min(D - 0.5, Math.max(0.5, m.z)), mov: true }) }
+  const suelta = () => { if (drag?.mov) (drag.rack ? moverRack : moverFinal)(drag.id, Math.round(drag.x * 2) / 2, Math.round(drag.z * 2) / 2); if (drag) select(drag.id); setDrag(null) }
+  const clicPlano = (e: React.MouseEvent) => { if (!editar || !herramienta || (e.target as Element).closest('[data-obj]')) return; const m = aM(e); if (m.x < 0 || m.z < 0 || m.x > W || m.z > D) return; colocar(piso, m.x, m.z) }
+  useEffect(() => { if (!editar) { setHerramienta(null); setDrag(null) } }, [editar, setHerramienta])
+  useEffect(() => { if (!editar) return
+    const k = (e: KeyboardEvent) => { if ((e.key === 'Delete' || e.key === 'Backspace') && sel && eliminable(p, sel) && !/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName)) quitar(sel); if (e.key === 'Escape') setHerramienta(null) }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [editar, sel, p, quitar, setHerramienta])
   const cablesPiso = p.cables.filter(c => p.dispositivos.find(d => d.id === c.origen)!.piso === piso)
   const caso = (id: string) => sim.estado[id] && sim.estado[id] !== 'ok'
   const usados = new Set(p.dispositivos.map(tipoDe))
@@ -48,20 +61,26 @@ export default function Plano2D() {
   const VW = W * S + 130, VH = D * S + 205
 
   return <div style={{ padding: 20, position: 'relative' }}>
-    <div className="float noprint">
+    <div className="float noprint" style={{ position: 'static', display: 'flex' }}>
       {pisos.map(n => <button key={n} className={'btn' + (n === piso ? ' on' : '')} onClick={() => setPiso(n)}>Piso {n}</button>)}
       <button className={'btn' + (capas.cables ? ' on' : '')} onClick={() => capa('cables')}>Cables</button>
       <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}>WiFi</button>
       <label style={{ fontSize: 12, alignSelf: 'center', opacity: capas.wifi ? 1 : 0.4 }}>Intensidad WiFi <input type="range" min={0.1} max={2} step={0.1} value={wifiOp} disabled={!capas.wifi} onChange={e => setWifiOp(+e.target.value)} style={{ width: 80 }} /></label>
       <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}>Etiquetas</button>
+      <button className={'btn' + (editar ? ' on' : '')} onClick={() => setEditar(!editar)} title="Agregar, mover y quitar equipos y racks">✎ Editar plano</button>
+      {editar && <>
+        {(Object.keys(TIPOS_FINAL) as TipoFinal[]).map(t => <button key={t} className={'btn' + (herramienta === t ? ' on' : '')} onClick={() => setHerramienta(herramienta === t ? null : t)} title={`Clic en el plano para colocar: ${TIPOS_FINAL[t].nombre}`}>+ {TIPOS_FINAL[t].nombre}</button>)}
+        <button className={'btn' + (herramienta === 'rack' ? ' on' : '')} onClick={() => setHerramienta(herramienta === 'rack' ? null : 'rack')} title="Clic en el plano para colocar un rack vacío de 24 U">+ Rack</button>
+        <button className="btn" disabled={!sel || !eliminable(p, sel)} onClick={() => sel && quitar(sel)} title="Elimina la selección (tecla Supr). Los equipos dentro de un rack y el último rack no se pueden eliminar aquí.">Eliminar{sel && eliminable(p, sel) ? ` ${sel}` : ''}</button>
+      </>}
     </div>
-    <svg viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{ background: '#F5F2EB', marginTop: 56, borderRadius: 8, maxWidth: VW * 1.4 }}>
+    <svg ref={svgRef} onPointerMove={mueve} onPointerUp={suelta} onClick={clicPlano} viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{ background: '#F5F2EB', marginTop: 12, touchAction: editar ? 'none' : undefined, cursor: editar && herramienta ? 'crosshair' : undefined, borderRadius: 8, maxWidth: VW * 1.4 }}>
       <defs>
         <pattern id="rejilla" width={S} height={S} patternUnits="userSpaceOnUse"><path d={`M${S} 0H0V${S}`} fill="none" stroke="#E8E0D0" strokeWidth={0.7} /></pattern>
         <radialGradient id="wifi"><stop offset="0%" stopColor="#849580" stopOpacity={0.34} /><stop offset="100%" stopColor="#849580" stopOpacity={0.02} /></radialGradient>
       </defs>
       <text x={60} y={26} fontSize={15} fontWeight={800} fill={GRAF}>Planta · piso {piso}</text>
-      <text x={60} y={42} fontSize={10} fill="#8a8478">Planta tipo estimada · cotas y distancias no calibradas con plano real</text>
+      <text x={60} y={42} fontSize={10} fill={editar ? '#C46B49' : '#8a8478'} fontWeight={editar ? 700 : 400}>{editar ? (herramienta ? `Clic en el plano para colocar: ${herramienta === 'rack' ? 'Rack (vacío, 24 U)' : TIPOS_FINAL[herramienta].nombre} · Esc cancela` : 'Modo edición: arrastra equipos y racks · elige un tipo para agregar · selecciona y pulsa Eliminar') : 'Planta tipo estimada · cotas y distancias no calibradas con plano real'}</text>
       <g transform="translate(60,64)">
         {/* piso y rejilla */}
         <rect width={W * S} height={D * S} fill={PISO} /><rect width={W * S} height={D * S} fill="url(#rejilla)" />
@@ -96,39 +115,39 @@ export default function Plano2D() {
         <Puerta x={10} z={D} w={1.6} />
         <VentanaH x={11} z={0} w={3} />{<VentanaH x={19} z={0} w={3.5} />}<VentanaV x={W} z={5} h={3} /><VentanaV x={W} z={9.5} h={2.5} /><VentanaV x={0} z={7} h={3} />
         {/* cobertura WiFi */}
-        {capas.wifi && fin.filter(d => tipoDe(d) === 'ap').map(d => [8.25, 5.5, 3.3].map((r, i) => <circle key={d.id + i} cx={d.x * S} cy={d.z * S} r={r * S} fill="url(#wifi)" opacity={Math.min(1, (0.3 + i * 0.05) * wifiOp)} pointerEvents="none" />))}
+        {capas.wifi && fin.filter(d => tipoDe(d) === 'ap').map(d => [8.25, 5.5, 3.3].map((r, i) => <circle key={d.id + i} cx={pos(d.id, d.x, d.z).x * S} cy={pos(d.id, d.x, d.z).z * S} r={r * S} fill="url(#wifi)" opacity={Math.min(1, (0.3 + i * 0.05) * wifiOp)} pointerEvents="none" />))}
         {/* conos de cámaras */}
         {fin.filter(d => tipoDe(d) === 'camara').map(d => <polygon key={d.id} points={`${d.x * S},${d.z * S} ${(d.x - 1.4) * S},${(d.z - 2.8) * S} ${(d.x + 1.4) * S},${(d.z - 2.8) * S}`} fill="#C46B49" opacity={0.1} pointerEvents="none" />)}
         {/* cables */}
         {capas.cables && cablesPiso.map(c => {
           const pts = c.ruta.map(q => `${q[0] * S},${q[2] * S}`).join(' '), malo = bad.has(c.id), hot = sel === c.id
-          return <g key={c.id}><polyline points={pts} fill="none" stroke={malo ? '#B3321F' : COLOR[c.medio]} strokeWidth={hot ? 4 : malo ? 3 : 1.2} strokeOpacity={malo || hot ? 1 : 0.7} strokeLinejoin="round" onClick={() => select(c.id)} style={{ cursor: 'pointer' }} />
+          return <g key={c.id}><polyline points={pts} fill="none" stroke={malo ? '#B3321F' : COLOR[c.medio]} strokeWidth={hot ? 4 : malo ? 3 : 1.2} strokeOpacity={malo || hot ? 1 : 0.7} strokeLinejoin="round" data-obj onClick={() => select(c.id)} style={{ cursor: 'pointer' }} />
             {(hot || malo) && <text x={c.ruta[c.ruta.length - 3][0] * S + (c.ruta[c.ruta.length - 3][0] > 18 ? -6 : 6)} y={c.ruta[c.ruta.length - 3][2] * S - 6} textAnchor={c.ruta[c.ruta.length - 3][0] > 18 ? 'end' : 'start'} fontSize={10} fontWeight={700} fill={malo ? '#B3321F' : GRAF} stroke="#FBF9F4" strokeWidth={3} paintOrder="stroke">{c.id} · {largoPermanente(c).toFixed(1)} m</text>}</g>
         })}
         {/* equipos finales */}
         {fin.map(d => {
-          const t = tipoDe(d), s = t === 'ap' ? 26 : t === 'camara' ? 22 : t === 'pc' ? 18 : 17, a = al[d.id]
-          return <g key={d.id} onClick={() => select(d.id)} style={{ cursor: 'pointer' }}>
-            {(t === 'pc' || t === 'telefono') && <rect x={d.x * S - 0.6 * S} y={d.z * S - 0.26 * S} width={1.2 * S} height={0.62 * S} rx={2} fill="#E2CFA8" stroke={GRAF} strokeWidth={0.7} opacity={t === 'pc' ? 1 : 0} />}
-            {t === 'pc' && <circle cx={d.x * S} cy={d.z * S + 0.66 * S} r={5.5} fill="#849580" stroke={GRAF} strokeWidth={0.6} />}
-            {sel === d.id && <circle cx={d.x * S} cy={d.z * S} r={s / 2 + 5} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
-            {a && <circle cx={d.x * S} cy={d.z * S} r={s / 2 + 7} fill="none" stroke={a.e === 'no_cumple' ? '#B3321F' : '#C98A12'} strokeWidth={2} strokeDasharray="4 3" />}
-            <Icono tipo={t} x={d.x * S} y={d.z * S - (t === 'pc' ? 2 : 0)} size={s} titulo={`${d.id} · ${ETIQUETA_ICONO[t]}`} />
-            {caso(d.id) && <g><circle cx={d.x * S + s / 2} cy={d.z * S - s / 2} r={6.5} fill="#B3321F" stroke="#fff" strokeWidth={1.2} /><text x={d.x * S + s / 2} y={d.z * S - s / 2 + 3.5} textAnchor="middle" fontSize={9} fontWeight={700} fill="#fff">✕</text></g>}
-            {capas.etiquetas && <text x={d.x * S} y={d.z * S + s / 2 + 11} textAnchor="middle" fontSize={8.5} fill={GRAF} stroke="#FBF9F4" strokeWidth={2.5} paintOrder="stroke">{d.id}</text>}
+          const t = tipoDe(d), q = pos(d.id, d.x, d.z), s = t === 'ap' ? 26 : t === 'camara' ? 22 : t === 'pc' ? 18 : 17, a = al[d.id]
+          return <g key={d.id} data-obj onPointerDown={e => iniciaArrastre(e, d.id, false, d.x, d.z)} onClick={() => select(d.id)} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
+            {(t === 'pc' || t === 'telefono') && <rect x={q.x * S - 0.6 * S} y={q.z * S - 0.26 * S} width={1.2 * S} height={0.62 * S} rx={2} fill="#E2CFA8" stroke={GRAF} strokeWidth={0.7} opacity={t === 'pc' ? 1 : 0} />}
+            {t === 'pc' && <circle cx={q.x * S} cy={q.z * S + 0.66 * S} r={5.5} fill="#849580" stroke={GRAF} strokeWidth={0.6} />}
+            {sel === d.id && <circle cx={q.x * S} cy={q.z * S} r={s / 2 + 5} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
+            {a && <circle cx={q.x * S} cy={q.z * S} r={s / 2 + 7} fill="none" stroke={a.e === 'no_cumple' ? '#B3321F' : '#C98A12'} strokeWidth={2} strokeDasharray="4 3" />}
+            <Icono tipo={t} x={q.x * S} y={q.z * S - (t === 'pc' ? 2 : 0)} size={s} titulo={`${d.id} · ${ETIQUETA_ICONO[t]}`} />
+            {caso(d.id) && <g><circle cx={q.x * S + s / 2} cy={q.z * S - s / 2} r={6.5} fill="#B3321F" stroke="#fff" strokeWidth={1.2} /><text x={q.x * S + s / 2} y={q.z * S - s / 2 + 3.5} textAnchor="middle" fontSize={9} fontWeight={700} fill="#fff">✕</text></g>}
+            {capas.etiquetas && <text x={q.x * S} y={q.z * S + s / 2 + 11} textAnchor="middle" fontSize={8.5} fill={GRAF} stroke="#FBF9F4" strokeWidth={2.5} paintOrder="stroke">{d.id}</text>}
           </g>
         })}
         {/* rack y equipos instalados */}
-        {rack && <g>
-          <g onClick={() => select(rack.id)} style={{ cursor: 'pointer' }}>
-            {sel === rack.id && <rect x={rack.x * S - 23} y={rack.z * S - 28} width={46} height={56} rx={6} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
-            {al[rack.id] && <rect x={rack.x * S - 26} y={rack.z * S - 31} width={52} height={62} rx={8} fill="none" stroke={al[rack.id].e === 'no_cumple' ? '#B3321F' : '#C98A12'} strokeWidth={2} strokeDasharray="4 3" />}
-            <Icono tipo="rack" x={rack.x * S} y={rack.z * S} size={50} titulo={`${rack.id} · ${rack.uTotal} U`} />
-            <text x={rack.x * S} y={rack.z * S + 40} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={GRAF}>{rack.id}</text>
+        {racksPiso.map(rack => { const q = pos(rack.id, rack.x, rack.z); return <g key={rack.id}>
+          <g data-obj onPointerDown={e => iniciaArrastre(e, rack.id, true, rack.x, rack.z)} onClick={() => select(rack.id)} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
+            {sel === rack.id && <rect x={q.x * S - 23} y={q.z * S - 28} width={46} height={56} rx={6} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
+            {al[rack.id] && <rect x={q.x * S - 26} y={q.z * S - 31} width={52} height={62} rx={8} fill="none" stroke={al[rack.id].e === 'no_cumple' ? '#B3321F' : '#C98A12'} strokeWidth={2} strokeDasharray="4 3" />}
+            <Icono tipo="rack" x={q.x * S} y={q.z * S} size={50} titulo={`${rack.id} · ${rack.uTotal} U`} />
+            <text x={q.x * S} y={q.z * S + 40} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={GRAF}>{rack.id}</text>
           </g>
-          {chips.map((c, i) => <g key={c.t} onClick={() => select(c.id)} style={{ cursor: 'pointer' }} transform={`translate(${3.05 * S},${(1.15 + i * 0.85) * S})`}>
+          {chipsDe(rack.id).map((c, i) => <g key={c.t} data-obj onClick={() => select(c.id)} style={{ cursor: 'pointer' }} transform={`translate(${q.x * S + 1.05 * S},${(q.z - 0.85 + i * 0.85) * S})`}>
             <Icono tipo={c.t} x={0} y={0} size={20} titulo={ETIQUETA_ICONO[c.t]} /><text x={13} y={3.5} fontSize={8} fill={GRAF}>{ETIQUETA_ICONO[c.t].split(' ')[0]}{c.n > 1 ? `×${c.n}` : ''}</text></g>)}
-        </g>}
+        </g> })}
         {/* norte */}
         <g transform={`translate(${W * S + 50},20)`}><circle r={15} fill="#fff" stroke={GRAF} strokeWidth={1} /><polygon points="0,-12 4.5,4 0,1 -4.5,4" fill={GRAF} /><text y={-19} textAnchor="middle" fontSize={10} fontWeight={700}>N</text></g>
         {/* escala gráfica */}

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { demoProyecto, ruta, type Escenario } from './engine/demo'
 import type { Proyecto } from './engine/types'
-import { moverRack as moverRackE } from './engine/edicion'
+import { moverRack as moverRackE, agregarFinal, agregarRack, moverFinal, quitarElemento, type TipoFinal } from './engine/edicion'
 import { focoPara, type Foco } from './views/foco'
 import { SIN_FALLAS, type Fallas } from './engine/simulacion'
 import { cargarLocal, guardarLocal, borrarLocal, deserializar } from './engine/persist'
@@ -17,6 +17,8 @@ interface S {
   corregirRecorrido: (cableId: string) => void; cambiarModelo: (devId: string, modeloId: string) => void
   togglePresent: () => void
   wifiOp: number; setWifiOp: (n: number) => void
+  herramienta: TipoFinal | 'rack' | null; setHerramienta: (h: TipoFinal | 'rack' | null) => void
+  colocar: (piso: number, x: number, z: number) => void; moverFinal: (id: string, x: number, z: number) => void; quitar: (id: string) => void
   ver3d: number[]; setVer3d: (n: number[]) => void
   capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
   past: Proyecto[]; future: Proyecto[]; undo: () => void; redo: () => void; moverRack: (id: string, x: number, z: number) => void
@@ -43,6 +45,12 @@ export const useStore = create<S>((set, get) => ({
   cambiarModelo: (devId, modeloId) => set(s => hist(s, { ...s.p, dispositivos: s.p.dispositivos.map(d => (d.id === devId ? { ...d, modeloId } : d)) })),
   togglePresent: () => set({ presentacion: !get().presentacion }),
   wifiOp: Math.min(2, Math.max(0.1, +(qs.get('wifi') ?? 1))), setWifiOp: n => set({ wifiOp: n }),
+  herramienta: null, setHerramienta: h => set({ herramienta: h }),
+  colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s
+    const r = s.herramienta === 'rack' ? agregarRack(s.p, piso, x, z) : agregarFinal(s.p, s.herramienta, piso, x, z)
+    return { ...hist(s, r.p), sel: r.id } }),
+  moverFinal: (id, x, z) => set(s => hist(s, moverFinal(s.p, id, x, z))),
+  quitar: id => set(s => { const q = quitarElemento(s.p, id); return q === s.p ? s : { ...hist(s, q), sel: null, traza: null } }),
   ver3d: [], setVer3d: n => set({ ver3d: n }),
   capturas: [],
   capturar: () => { const c = document.querySelector('.main canvas') as HTMLCanvasElement | null; if (!c) return false
