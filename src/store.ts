@@ -7,6 +7,7 @@ import { SIN_FALLAS, type Fallas } from './engine/simulacion'
 import { cargarLocal, guardarLocal, borrarLocal, deserializar } from './engine/persist'
 
 export type Vista = 'resumen' | 'plano' | '3d' | 'rack' | 'auditoria' | 'presupuesto' | 'inventario' | 'topologia' | 'comparador' | 'informes' | 'requerimientos' | 'simulacion' | 'etiquetas' | 'plan'
+export interface Arrastre { id: string; rack: boolean; piso: number; x: number; z: number; mov: boolean }
 interface S {
   esc: Escenario; p: Proyecto; vista: Vista; piso: number; sel: string | null
   capas: { cables: boolean; wifi: boolean; etiquetas: boolean; xray: boolean; auditoria: boolean }; foco: Foco | null; localizar: (id: string) => boolean
@@ -17,6 +18,8 @@ interface S {
   corregirRecorrido: (cableId: string) => void; cambiarModelo: (devId: string, modeloId: string) => void
   togglePresent: () => void
   wifiOp: number; setWifiOp: (n: number) => void
+  editar: boolean; setEditar: (b: boolean) => void
+  arrastre: Arrastre | null; setArrastre: (a: Arrastre | null) => void; soltar: () => void
   herramienta: TipoFinal | 'rack' | null; setHerramienta: (h: TipoFinal | 'rack' | null) => void
   colocar: (piso: number, x: number, z: number) => void; moverFinal: (id: string, x: number, z: number) => void; quitar: (id: string) => void
   ver3d: number[]; setVer3d: (n: number[]) => void
@@ -45,6 +48,11 @@ export const useStore = create<S>((set, get) => ({
   cambiarModelo: (devId, modeloId) => set(s => hist(s, { ...s.p, dispositivos: s.p.dispositivos.map(d => (d.id === devId ? { ...d, modeloId } : d)) })),
   togglePresent: () => set({ presentacion: !get().presentacion }),
   wifiOp: Math.min(2, Math.max(0.1, +(qs.get('wifi') ?? 1))), setWifiOp: n => set({ wifiOp: n }),
+  editar: false, setEditar: b => set(b ? { editar: true } : { editar: false, herramienta: null, arrastre: null }),
+  arrastre: null, setArrastre: a => set({ arrastre: a }),
+  soltar: () => { const a = get().arrastre; if (!a) return
+    if (a.mov) { const x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2; set(s => hist(s, a.rack ? moverRackE(s.p, a.id, x, z) : moverFinal(s.p, a.id, x, z))) }
+    set({ arrastre: null, sel: a.id }) },
   herramienta: null, setHerramienta: h => set({ herramienta: h }),
   colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s
     const r = s.herramienta === 'rack' ? agregarRack(s.p, piso, x, z) : agregarFinal(s.p, s.herramienta, piso, x, z)

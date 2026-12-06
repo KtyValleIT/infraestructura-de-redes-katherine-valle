@@ -7,6 +7,7 @@ import { trazarConexion } from './engine/simulacion'
 import { useSim } from './views/useSim'
 import { largoPermanente, largoCanal, metricasRack, poeDemandaSwitch } from './engine/calc'
 import { eliminable } from './engine/edicion'
+import PaletaEdicion from './views/Paleta'
 import Scene3D from './views/Scene3D'
 import Plano2D from './views/Plano2D'
 import { Topologia, Comparador, PASOS } from './views/Extra'
@@ -111,6 +112,7 @@ export default function App() {
           <button className={'btn' + (capas.xray ? ' on' : '')} onClick={() => capa('xray')}><ScanEye size={12} /> Rayos X</button>
           <button className={'btn' + (capas.auditoria ? ' on' : '')} onClick={() => capa('auditoria')}><ShieldCheck size={12} /> Solo auditoría</button>
           <button className="btn" onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')}><Camera size={12} /> Capturar</button>{msgCap && <span style={{ fontSize: 11, alignSelf: 'center' }}>{msgCap}</span>}
+          <PaletaEdicion pista />
           <label style={{ fontSize: 12 }}><Layers size={12} /> Explosión <input type="range" min={0} max={1} step={0.05} value={explosion} onChange={e => setExplosion(+e.target.value)} /></label></div>
         <div style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
       {presentacion && <Presentacion />}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import PaletaEdicion from './Paleta'
 import { useStore } from '../store'
 import { validar } from '../engine/validate'
 import { modelo } from '../engine/catalog'
@@ -7,7 +8,7 @@ import { useSim } from './useSim'
 import { COLOR, useAlertas } from './Scene3D'
 import { Icono, ETIQUETA_ICONO, type TipoIcono } from './iconos'
 import type { Dispositivo } from '../engine/types'
-import { TIPOS_FINAL, eliminable, type TipoFinal } from '../engine/edicion'
+import { TIPOS_FINAL } from '../engine/edicion'
 
 const S = 34 // px por metro
 const W = 24, D = 14 // planta tipo estimada (m)
@@ -33,8 +34,8 @@ const Sala = ({ x, z, t, a }: { x: number; z: number; t: string; a: number }) =>
 </g>
 
 export default function Plano2D() {
-  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, setHerramienta, colocar, moverFinal, moverRack, quitar } = useStore()
-  const [editar, setEditar] = useState(false), svgRef = useRef<SVGSVGElement>(null)
+  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, colocar, moverFinal, moverRack, editar } = useStore()
+  const svgRef = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<{ id: string; rack: boolean; x: number; z: number; mov: boolean } | null>(null)
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   const sim = useSim(), al = useAlertas()
@@ -50,10 +51,7 @@ export default function Plano2D() {
   const mueve = (e: React.PointerEvent) => { if (!drag) return; const m = aM(e); setDrag({ ...drag, x: Math.min(W - 0.5, Math.max(0.5, m.x)), z: Math.min(D - 0.5, Math.max(0.5, m.z)), mov: true }) }
   const suelta = () => { if (drag?.mov) (drag.rack ? moverRack : moverFinal)(drag.id, Math.round(drag.x * 2) / 2, Math.round(drag.z * 2) / 2); if (drag) select(drag.id); setDrag(null) }
   const clicPlano = (e: React.MouseEvent) => { if (!editar || !herramienta || (e.target as Element).closest('[data-obj]')) return; const m = aM(e); if (m.x < 0 || m.z < 0 || m.x > W || m.z > D) return; colocar(piso, m.x, m.z) }
-  useEffect(() => { if (!editar) { setHerramienta(null); setDrag(null) } }, [editar, setHerramienta])
-  useEffect(() => { if (!editar) return
-    const k = (e: KeyboardEvent) => { if ((e.key === 'Delete' || e.key === 'Backspace') && sel && eliminable(p, sel) && !/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName)) quitar(sel); if (e.key === 'Escape') setHerramienta(null) }
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [editar, sel, p, quitar, setHerramienta])
+  useEffect(() => { if (!editar) setDrag(null) }, [editar])
   const cablesPiso = p.cables.filter(c => p.dispositivos.find(d => d.id === c.origen)!.piso === piso)
   const caso = (id: string) => sim.estado[id] && sim.estado[id] !== 'ok'
   const usados = new Set(p.dispositivos.map(tipoDe))
@@ -67,12 +65,7 @@ export default function Plano2D() {
       <button className={'btn' + (capas.wifi ? ' on' : '')} onClick={() => capa('wifi')}>WiFi</button>
       <label style={{ fontSize: 12, alignSelf: 'center', opacity: capas.wifi ? 1 : 0.4 }}>Intensidad WiFi <input type="range" min={0.1} max={2} step={0.1} value={wifiOp} disabled={!capas.wifi} onChange={e => setWifiOp(+e.target.value)} style={{ width: 80 }} /></label>
       <button className={'btn' + (capas.etiquetas ? ' on' : '')} onClick={() => capa('etiquetas')}>Etiquetas</button>
-      <button className={'btn' + (editar ? ' on' : '')} onClick={() => setEditar(!editar)} title="Agregar, mover y quitar equipos y racks">✎ Editar plano</button>
-      {editar && <>
-        {(Object.keys(TIPOS_FINAL) as TipoFinal[]).map(t => <button key={t} className={'btn' + (herramienta === t ? ' on' : '')} onClick={() => setHerramienta(herramienta === t ? null : t)} title={`Clic en el plano para colocar: ${TIPOS_FINAL[t].nombre}`}>+ {TIPOS_FINAL[t].nombre}</button>)}
-        <button className={'btn' + (herramienta === 'rack' ? ' on' : '')} onClick={() => setHerramienta(herramienta === 'rack' ? null : 'rack')} title="Clic en el plano para colocar un rack vacío de 24 U">+ Rack</button>
-        <button className="btn" disabled={!sel || !eliminable(p, sel)} onClick={() => sel && quitar(sel)} title="Elimina la selección (tecla Supr). Los equipos dentro de un rack y el último rack no se pueden eliminar aquí.">Eliminar{sel && eliminable(p, sel) ? ` ${sel}` : ''}</button>
-      </>}
+      <PaletaEdicion />
     </div>
     <svg ref={svgRef} onPointerMove={mueve} onPointerUp={suelta} onClick={clicPlano} viewBox={`0 0 ${VW} ${VH}`} width="100%" style={{ background: '#F5F2EB', marginTop: 12, touchAction: editar ? 'none' : undefined, cursor: editar && herramienta ? 'crosshair' : undefined, borderRadius: 8, maxWidth: VW * 1.4 }}>
       <defs>

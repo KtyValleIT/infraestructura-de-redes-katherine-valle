@@ -30,6 +30,14 @@ const nivelCam = (nivel: number) => {
 }
 const V3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2])
 /** La cámara se anima SOLO al cambiar de nivel/foco (≈1,8 s) y luego se libera para que la rueda/arrastre del usuario funcionen. */
+/** Plano invisible a la altura del piso que recoge el puntero mientras se arrastra un equipo o rack. */
+function Arrastrar() {
+  const a = useStore(s => s.arrastre), setA = useStore(s => s.setArrastre), ex = useStore(s => s.explosion), activo = !!a
+  useEffect(() => { if (!activo) return; const up = () => useStore.getState().soltar(); window.addEventListener('pointerup', up); return () => window.removeEventListener('pointerup', up) }, [activo])
+  if (!a) return null
+  return <mesh position={[W / 2, yPiso(a.piso, ex) + 0.02, D / 2]} rotation={[-Math.PI / 2, 0, 0]} onPointerMove={e => { const c = useStore.getState().arrastre; if (c) setA({ ...c, x: Math.min(W - 0.5, Math.max(0.5, e.point.x)), z: Math.min(D - 0.5, Math.max(0.5, e.point.z)), mov: true }) }}>
+    <planeGeometry args={[300, 300]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+}
 function Rig() {
   const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco), explosion = useStore(s => (s.nivel >= 4 ? s.explosion : 0))
   const { camera } = useThree(); const c = useRef<any>(null), t = useRef(0), primera = useRef(true)
@@ -37,6 +45,7 @@ function Rig() {
   useEffect(() => { t.current = 0 }, [key])
   useFrame((_, dt) => {
     if (!c.current) return
+    c.current.enabled = !useStore.getState().arrastre
     const n = foco ?? nivelCam(nivel)
     if (primera.current) { primera.current = false; camera.position.copy(V3(n.pos)); c.current.target.copy(V3(n.tgt)); c.current.update(); return }
     if (t.current > 1.8) return
@@ -70,19 +79,20 @@ const Muro = ({ a, b, h = H, op, vidrio }: { a: [number, number]; b: [number, nu
     <boxGeometry args={[L, h, 0.15]} /><meshStandardMaterial color={vidrio ? '#BFD3D0' : '#FAF9F6'} emissive={vidrio ? '#000' : '#FAF9F6'} emissiveIntensity={vidrio ? 0 : 0.25} transparent opacity={op} depthWrite={!vidrio} /></mesh>
 }
 function Piso({ n, p }: { n: number; p: Proyecto }) {
-  const { explosion, capas, piso, select } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
+  const { explosion, capas, piso, select, editar, herramienta, colocar, arrastre, setArrastre } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
   const op = capas.xray || capas.auditoria ? 0.15 : 1
   const al = useAlertas()
   const devs = p.dispositivos.filter(d => d.piso === n && !d.rackId && (!capas.auditoria || al[d.id]))
   return <group position={[0, y, 0]}>
-    <mesh position={[W / 2, -0.05, D / 2]} receiveShadow><boxGeometry args={[W, 0.1, D]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
+    <mesh position={[W / 2, -0.05, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.1, D]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
     <Muro a={[0, 0]} b={[W, 0]} op={op} /><Muro a={[W, 0]} b={[W, D]} op={op} /><Muro a={[W, D]} b={[0, D]} op={op} /><Muro a={[0, D]} b={[0, 0]} op={op} />
     {n === 1 && <><Muro a={[0, 4.5]} b={[4.5, 4.5]} op={0.2} vidrio /><Muro a={[4.5, 0]} b={[4.5, 4.5]} op={0.2} vidrio /></>}
     {n !== piso && <></>}
     {devs.map(d => {
       const m = d.modeloId ? modelo(d.modeloId) : null
       const ap = m?.categoria === 'ap'
-      return <group key={d.id} position={[d.x, 0, d.z]} onClick={e => { e.stopPropagation(); select(d.id) }}>
+      const q = arrastre?.id === d.id && arrastre.mov ? arrastre : d
+      return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); select(d.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
         {!ap && !d.id.includes('CAM') && <>
           <mesh position={[0, 0.72, 0]} castShadow><boxGeometry args={[1.2, 0.05, 0.6]} /><meshStandardMaterial color="#E0C9A0" /></mesh>
           <mesh position={[0, 0.95, -0.1]}><boxGeometry args={[0.5, 0.3, 0.03]} /><meshStandardMaterial color="#252923" /></mesh>
@@ -129,10 +139,11 @@ function Cables({ p }: { p: Proyecto }) {
 }
 function Rack({ p }: { p: Proyecto }) { return <>{p.racks.map(r => <RackUno key={r.id} p={p} r={r} />)}</> }
 function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
-  const { select, sel, explosion } = useStore(); const h = r.uTotal * UH, al = useAlertas()[r.id]
+  const { select, sel, explosion, editar, herramienta, arrastre, setArrastre } = useStore(); const h = r.uTotal * UH, al = useAlertas()[r.id]
+  const q = arrastre?.id === r.id && arrastre.mov ? arrastre : r
   const ds = p.dispositivos.filter(d => d.rackId === r.id)
-  return <group position={[r.x, yPiso(r.piso, explosion), r.z]}>
-    <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); select(r.id) }}>
+  return <group position={[q.x, yPiso(r.piso, explosion), q.z]}>
+    <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); select(r.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: r.id, rack: true, piso: r.piso, x: r.x, z: r.z, mov: false }) }}>
       <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#FAF9F6'} transparent opacity={al ? 0.28 : 0.07} depthWrite={false} /><Edges color={al ? AL[al.e] : '#252923'} /></mesh>
     <group position={[0, h + 0.2, 0]}><Badge a={al} /></group>
     {Array.from({ length: r.uTotal }, (_, i) => <mesh key={i} position={[0.29, 0.05 + (i + 0.5) * UH, 0.33]}><boxGeometry args={[0.02, 0.002, 0.002]} /><meshBasicMaterial color="#D5BD91" /></mesh>)}
@@ -172,7 +183,7 @@ export default function Scene3D() {
     <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
     <mesh position={[12, -0.2, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[120, 120]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
-    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Rig />
+    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar /><Rig />
     <Html position={[0, 0, 0]}><span /></Html>
   </Canvas>
 }
