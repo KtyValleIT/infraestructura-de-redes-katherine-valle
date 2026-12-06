@@ -24,12 +24,18 @@ export interface Cable {
   ruta: [number, number, number][] // metros (x, y, z) recorrido físico
   reservaM: number; patchM: number // reserva instalación y patch cords (extremos)
 }
+/** Geometría arquitectónica por piso (m). Los muros son siempre horizontales o verticales. */
+export interface Muro { id: string; x1: number; z1: number; x2: number; z2: number; tipo: 'exterior' | 'interior' | 'vidrio' }
+export interface Abertura { id: string; muroId: string; pos: number; ancho: number; tipo: 'puerta' | 'ventana' } // pos = distancia (m) desde el inicio del muro
+export interface Ambiente { id: string; nombre: string; x: number; z: number; w: number; d: number; color: string; uso: 'general' | 'telecom' | 'recepcion' | 'reuniones' | 'ducto'; lx?: number; lz?: number }
+export interface PlantaPiso { piso: number; muros: Muro[]; aberturas: Abertura[]; ambientes: Ambiente[] }
 export interface Proyecto {
   nombre: string; cliente: string; demo: boolean
   racks: Rack[]; dispositivos: Dispositivo[]; cables: Cable[]
   tarifaCLPkWh: number; presupuestoClienteCLP: number
   upsId?: string; upsDeviceId?: string
   crecimiento: number // 0.3 = 30%
+  plantas?: PlantaPiso[] // si falta, se usa la planta tipo estimada 24 × 14 m
   supuestos?: string[]; textoOriginal?: string; perfil?: string
 }
 export type Estado = 'cumple' | 'advertencia' | 'no_cumple' | 'pendiente' | 'na'

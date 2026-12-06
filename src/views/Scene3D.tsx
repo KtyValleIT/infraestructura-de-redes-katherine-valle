@@ -9,7 +9,8 @@ import { poeDemandaSwitch } from '../engine/calc'
 import { ledsSwitch } from '../engine/simulacion'
 import { useSim } from './useSim'
 import { yPiso, focoPara } from './foco'
-import type { Cable, Proyecto } from '../engine/types'
+import type { Cable, PlantaPiso, Proyecto } from '../engine/types'
+import { plantaDe, largoMuro } from '../engine/planta'
 
 const W = 24, D = 14, H = 3, UH = 0.04445
 export const COLOR: Record<string, string> = { cat5e: '#A39E94', cat6: '#C46B49', cat6a: '#849580', smf: '#D5BD91', mmf: '#9A8CC4', power: '#6B7F8C' }
@@ -73,20 +74,34 @@ function Cobertura() {
     {[R, R * 0.55].map((r, i) => <mesh key={r} position={[0, ALTO_AP, 0]} scale={[1, ALTO_AP / r, 1]} raycast={() => null}><sphereGeometry args={[r, 48, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshBasicMaterial color={WIFI} transparent opacity={Math.min(0.35, (i ? 0.08 : 0.045) * k)} side={THREE.DoubleSide} depthWrite={false} /></mesh>)}
   </group>
 }
-const Muro = ({ a, b, h = H, op, vidrio }: { a: [number, number]; b: [number, number]; h?: number; op: number; vidrio?: boolean }) => {
+const Muro = ({ a, b, h = H, y0 = 0, op, vidrio }: { a: [number, number]; b: [number, number]; h?: number; y0?: number; op: number; vidrio?: boolean }) => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
-  return <mesh position={[(a[0] + b[0]) / 2, h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow>
+  if (L < 0.01 || h < 0.01) return null
+  return <mesh position={[(a[0] + b[0]) / 2, y0 + h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow>
     <boxGeometry args={[L, h, 0.15]} /><meshStandardMaterial color={vidrio ? '#BFD3D0' : '#FAF9F6'} emissive={vidrio ? '#000' : '#FAF9F6'} emissiveIntensity={vidrio ? 0 : 0.25} transparent opacity={op} depthWrite={!vidrio} /></mesh>
+}
+/** Muro del modelo de planta con sus puertas (dintel) y ventanas (antepecho + vidrio + dintel). */
+function MuroPlanta({ m, abs, op }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso['aberturas']; op: number }) {
+  const L = largoMuro(m), ux = (m.x2 - m.x1) / L, uz = (m.z2 - m.z1) / L, P = (t: number): [number, number] => [m.x1 + ux * t, m.z1 + uz * t]
+  const base = m.tipo === 'vidrio' ? 0.2 : m.tipo === 'interior' ? Math.min(op, 0.55) : op, vid = m.tipo === 'vidrio'
+  const sorted = [...abs].sort((x, y) => x.pos - y.pos); const out: React.ReactNode[] = []; let t = 0
+  sorted.forEach(a => {
+    out.push(<Muro key={`s${a.id}`} a={P(t)} b={P(a.pos)} op={base} vidrio={vid} />)
+    if (a.tipo === 'puerta') out.push(<Muro key={`d${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} y0={2.1} h={H - 2.1} op={base} vidrio={vid} />)
+    else out.push(<Muro key={`i${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} h={0.9} op={base} vidrio={vid} />, <Muro key={`v${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} y0={0.9} h={1.2} op={0.2} vidrio />, <Muro key={`t${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} y0={2.1} h={H - 2.1} op={base} vidrio={vid} />)
+    t = a.pos + a.ancho
+  })
+  out.push(<Muro key="fin" a={P(t)} b={P(L)} op={base} vidrio={vid} />)
+  return <>{out}</>
 }
 function Piso({ n, p }: { n: number; p: Proyecto }) {
   const { explosion, capas, piso, select, editar, herramienta, colocar, arrastre, setArrastre } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
   const op = capas.xray || capas.auditoria ? 0.15 : 1
-  const al = useAlertas()
+  const al = useAlertas(), pl = plantaDe(p, n)
   const devs = p.dispositivos.filter(d => d.piso === n && !d.rackId && (!capas.auditoria || al[d.id]))
   return <group position={[0, y, 0]}>
     <mesh position={[W / 2, -0.05, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.1, D]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
-    <Muro a={[0, 0]} b={[W, 0]} op={op} /><Muro a={[W, 0]} b={[W, D]} op={op} /><Muro a={[W, D]} b={[0, D]} op={op} /><Muro a={[0, D]} b={[0, 0]} op={op} />
-    {n === 1 && <><Muro a={[0, 4.5]} b={[4.5, 4.5]} op={0.2} vidrio /><Muro a={[4.5, 0]} b={[4.5, 4.5]} op={0.2} vidrio /></>}
+    {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} />)}
     {n !== piso && <></>}
     {devs.map(d => {
       const m = d.modeloId ? modelo(d.modeloId) : null

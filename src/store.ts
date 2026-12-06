@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import { demoProyecto, ruta, type Escenario } from './engine/demo'
 import type { Proyecto } from './engine/types'
+import { agregarMuro, agregarAbertura, agregarAmbiente, renombrarAmbiente } from './engine/planta'
 import { moverRack as moverRackE, agregarFinal, agregarRack, moverFinal, quitarElemento, type TipoFinal } from './engine/edicion'
 import { focoPara, type Foco } from './views/foco'
 import { SIN_FALLAS, type Fallas } from './engine/simulacion'
 import { cargarLocal, guardarLocal, borrarLocal, deserializar } from './engine/persist'
 
 export type Vista = 'resumen' | 'plano' | '3d' | 'rack' | 'auditoria' | 'presupuesto' | 'inventario' | 'topologia' | 'comparador' | 'informes' | 'requerimientos' | 'simulacion' | 'etiquetas' | 'plan'
+export type Herramienta = TipoFinal | 'rack' | 'muro' | 'puerta' | 'ventana' | 'ambiente' | null
 export interface Arrastre { id: string; rack: boolean; piso: number; x: number; z: number; mov: boolean }
 interface S {
   esc: Escenario; p: Proyecto; vista: Vista; piso: number; sel: string | null
@@ -20,7 +22,8 @@ interface S {
   wifiOp: number; setWifiOp: (n: number) => void
   editar: boolean; setEditar: (b: boolean) => void
   arrastre: Arrastre | null; setArrastre: (a: Arrastre | null) => void; soltar: () => void
-  herramienta: TipoFinal | 'rack' | null; setHerramienta: (h: TipoFinal | 'rack' | null) => void
+  herramienta: Herramienta; setHerramienta: (h: Herramienta) => void
+  trazar: (piso: number, x1: number, z1: number, x2: number, z2: number) => void; renombrar: (id: string, nombre: string) => void
   colocar: (piso: number, x: number, z: number) => void; moverFinal: (id: string, x: number, z: number) => void; quitar: (id: string) => void
   ver3d: number[]; setVer3d: (n: number[]) => void
   capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
@@ -55,8 +58,12 @@ export const useStore = create<S>((set, get) => ({
     set({ arrastre: null, sel: a.id }) },
   herramienta: null, setHerramienta: h => set({ herramienta: h }),
   colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s
-    const r = s.herramienta === 'rack' ? agregarRack(s.p, piso, x, z) : agregarFinal(s.p, s.herramienta, piso, x, z)
-    return { ...hist(s, r.p), sel: r.id } }),
+    const h = s.herramienta; if (h === 'muro' || h === 'ambiente') return s
+    const r = h === 'rack' ? agregarRack(s.p, piso, x, z) : h === 'puerta' || h === 'ventana' ? agregarAbertura(s.p, piso, x, z, h) : agregarFinal(s.p, h, piso, x, z)
+    return r.id ? { ...hist(s, r.p), sel: r.id } : s }),
+  trazar: (piso, x1, z1, x2, z2) => set(s => { const r = s.herramienta === 'muro' ? agregarMuro(s.p, piso, x1, z1, x2, z2) : s.herramienta === 'ambiente' ? agregarAmbiente(s.p, piso, x1, z1, x2, z2) : null
+    return r?.id ? { ...hist(s, r.p), sel: r.id } : s }),
+  renombrar: (id, nombre) => set(s => ({ p: renombrarAmbiente(s.p, id, nombre) })),
   moverFinal: (id, x, z) => set(s => hist(s, moverFinal(s.p, id, x, z))),
   quitar: id => set(s => { const q = quitarElemento(s.p, id); return q === s.p ? s : { ...hist(s, q), sel: null, traza: null } }),
   ver3d: [], setVer3d: n => set({ ver3d: n }),

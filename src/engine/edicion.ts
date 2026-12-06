@@ -1,5 +1,6 @@
 import type { Cable, Dispositivo, Proyecto } from './types'
 import { modelo } from './catalog'
+import { esPlanta, quitarPlanta } from './planta'
 import { ruta } from './demo'
 /** Reubica un rack y sus equipos; recalcula la ruta física de todo cable que termina en equipos del rack. */
 export function moverRack(p: Proyecto, id: string, x: number, z: number): Proyecto {
@@ -64,10 +65,11 @@ export function agregarRack(p: Proyecto, piso: number, x: number, z: number): { 
   return { p: { ...p, racks: [...p.racks, { id, piso, x: limita(x, 24), z: limita(z, 14), uTotal: 24, maxKg: 80, profundidadMm: 800 }] }, id }
 }
 /** ¿Se puede eliminar este elemento desde el plano? Equipos finales y racks sí (nunca el último rack: varias vistas lo necesitan); equipos dentro de un rack no (se rediseñan con el generador). */
-export const eliminable = (p: Proyecto, id: string) => (p.racks.length > 1 && p.racks.some(r => r.id === id)) || !!p.dispositivos.find(d => d.id === id && esFinal(d))
+export const eliminable = (p: Proyecto, id: string) => esPlanta(p, id) || (p.racks.length > 1 && p.racks.some(r => r.id === id)) || !!p.dispositivos.find(d => d.id === id && esFinal(d))
 /** Elimina un equipo final (con sus cables) o un rack (con sus equipos y todos los cables que tocan esos equipos). */
 export function quitarElemento(p: Proyecto, id: string): Proyecto {
   if (!eliminable(p, id)) return p
+  if (esPlanta(p, id)) return quitarPlanta(p, id)
   const rack = p.racks.find(r => r.id === id)
   const fuera = new Set(rack ? p.dispositivos.filter(d => d.rackId === id).map(d => d.id) : [id])
   const dispositivos = p.dispositivos.filter(d => !fuera.has(d.id))

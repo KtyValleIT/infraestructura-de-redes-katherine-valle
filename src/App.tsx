@@ -7,6 +7,7 @@ import { trazarConexion } from './engine/simulacion'
 import { useSim } from './views/useSim'
 import { largoPermanente, largoCanal, metricasRack, poeDemandaSwitch } from './engine/calc'
 import { eliminable } from './engine/edicion'
+import { plantaDe, areaAmbiente, largoMuro, murosCruzados } from './engine/planta'
 import PaletaEdicion from './views/Paleta'
 import Scene3D from './views/Scene3D'
 import Plano2D from './views/Plano2D'
@@ -33,11 +34,13 @@ function MoverRack({ id, x, z, mover }: { id: string; x: number; z: number; move
   return <div className="note" style={{ marginTop: 8 }}><b>Reubicar rack (m, planta 24 × 14)</b><br />x <input type="number" step={0.5} value={nx} onChange={e => setX(+e.target.value)} style={{ width: 60 }} /> z <input type="number" step={0.5} value={nz} onChange={e => setZ(+e.target.value)} style={{ width: 60 }} /> <button className="btn" onClick={() => mover(id, Math.min(23, Math.max(1, nx)), Math.min(13, Math.max(1, nz)))}>Mover y recalcular cables</button></div>
 }
 function Inspector() {
-  const { moverRack, sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar, quitar, fallas, toggleOff, toggleCut } = useStore()
+  const { moverRack, sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar, quitar, fallas, toggleOff, toggleCut, renombrar, piso } = useStore()
   const sim = useSim()
   if (!sel) return null
   const hs = validar(p)
   const rack = p.racks.find(r => r.id === sel), cab = p.cables.find(c => c.id === sel), dev = p.dispositivos.find(d => d.id === sel)
+  const pl = plantaDe(p, [...Array(9).keys()].map(i => i + 1).find(n => { const q = plantaDe(p, n); return [...q.muros, ...q.aberturas, ...q.ambientes].some(e => e.id === sel) }) ?? piso)
+  const muro = pl.muros.find(m => m.id === sel), aber = pl.aberturas.find(a => a.id === sel), amb = pl.ambientes.find(a => a.id === sel)
   const portM = sel.match(/^(.*)-p(\d+)$/)
   const K = ({ a, b }: { a: string; b: any }) => <div className="k"><span>{a}</span><span>{b}</span></div>
   const acciones = <div style={{ margin: '8px 0', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -46,10 +49,13 @@ function Inspector() {
     {eliminable(p, sel) && <button className="btn" onClick={() => { if (!rack || confirm(`Eliminar ${sel} con sus equipos y cables. Se puede deshacer (Ctrl+Z).`)) quitar(sel) }}>Eliminar</button>}</div>
   return <aside className="insp"><button className="btn" style={{ float: 'right' }} onClick={() => select(null)}>×</button>
     {portM && <><h3>Puerto {sel}</h3><K a="Dispositivo" b={portM[1]} /><K a="Estado de enlace" b={Number(portM[2]) <= p.cables.filter(c => c.destino === portM[1]).length ? 'Activo (simulado)' : 'Sin conexión'} /><K a="Cable" b={p.cables.filter(c => c.destino === portM[1])[Number(portM[2]) - 1]?.id ?? '—'} /><K a="VLAN / modo" b="access (según dispositivo final)" /></>}
-    {(rack || dev || cab) && !portM && acciones}
+    {(rack || dev || cab || muro || aber || amb) && !portM && acciones}
+    {muro && <><h3>Muro {muro.id}</h3><K a="Tipo" b={muro.tipo} /><K a="Largo" b={largoMuro(muro).toFixed(1) + ' m'} /><div className="note">Geometría de la planta tipo estimada; no altera el largo de los cables.</div></>}
+    {aber && <><h3>{aber.tipo === 'puerta' ? 'Puerta' : 'Ventana'} {aber.id}</h3><K a="Muro" b={aber.muroId} /><K a="Ancho" b={aber.ancho + ' m'} /></>}
+    {amb && <><h3>Ambiente {amb.id}</h3><label className="note">Nombre<br /><input value={amb.nombre} onChange={e => renombrar(amb.id, e.target.value)} style={{ width: '100%' }} /></label><K a="Área estimada" b={areaAmbiente(pl, amb).toFixed(1) + ' m²'} /></>}
     {(rack || dev) && !cab && <button className="btn" style={{ marginBottom: 8 }} onClick={() => localizar(sel)}>Localizar en 3D</button>}
     {rack && (() => { const m = metricasRack(p, rack); return <><h3>{rack.id}</h3><K a="Ocupación" b={`${m.uOcupadas}/${rack.uTotal} U (${(m.ocupacion * 100).toFixed(0)}%)`} /><K a="Peso" b={`${m.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><K a="Consumo (propio+PoE)" b={`${m.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${m.btuh.toFixed(0)} BTU/h`} /><K a="Puertos" b={`${m.usados}/${m.puertos}`} /><MoverRack id={rack.id} x={rack.x} z={rack.z} mover={moverRack} /><div className="note">Valores calculados desde el inventario del proyecto.</div></> })()}
-    {cab && <><h3>{cab.id}</h3><K a="Medio" b={cab.medio} /><K a="Origen → destino" b={`${cab.origen} → ${cab.destino}`} /><K a="Enlace permanente" b={largoPermanente(cab).toFixed(1) + ' m (≤90)'} /><K a="Canal" b={largoCanal(cab).toFixed(1) + ' m (≤100)'} />
+    {cab && <><h3>{cab.id}</h3><K a="Medio" b={cab.medio} /><K a="Origen → destino" b={`${cab.origen} → ${cab.destino}`} /><K a="Enlace permanente" b={largoPermanente(cab).toFixed(1) + ' m (≤90)'} /><K a="Canal" b={largoCanal(cab).toFixed(1) + ' m (≤100)'} /><K a="Muros que cruza" b={murosCruzados(p, cab)} />
       {hs.filter(h => h.elemento === cab.id).map(h => <div key={h.codigo} style={{ margin: '8px 0' }}><Pill e={h.estado} /> <small>{h.explicacion}</small></div>)}
       <button className="btn" onClick={() => localizar(sel)}>Localizar en 3D</button>{' '}
       <button className="btn p" onClick={() => corregirRecorrido(cab.id)}>Optimizar recorrido y revalidar</button>{' '}
