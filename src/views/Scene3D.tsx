@@ -41,7 +41,8 @@ function Arrastrar() {
 }
 function Rig() {
   const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco), explosion = useStore(s => (s.nivel >= 4 ? s.explosion : 0))
-  const { camera } = useThree(); const c = useRef<any>(null), t = useRef(0), primera = useRef(true)
+  const { camera, gl } = useThree(); const c = useRef<any>(null), t = useRef(0), primera = useRef(true)
+  if (typeof location !== 'undefined' && location.search.includes('diag')) (window as any).__gl = gl // ?diag: expone el renderer para medir rendimiento
   const key = foco ? JSON.stringify(foco) : `n${nivel}:${explosion}`
   useEffect(() => { t.current = 0 }, [key])
   useFrame((_, dt) => {
@@ -170,12 +171,13 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
 }
 function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; sel: boolean }) {
   const m = modelo(d.modeloId), { select, fallas } = useStore(), sim = useSim()
+  const detalle = useStore(s => s.nivel >= 4 || !!s.foco || s.sel === d.id || !!s.sel?.startsWith(d.id + '-p')) // puertos y LED solo cuando se ven (ahorra cientos de llamadas de dibujo)
   const leds = m.categoria === 'switch' ? ledsSwitch(p, sim, fallas, d.id) : []
   const encendido = sim.infraUp[d.id] ?? !fallas.off.includes(d.id), al = useAlertas()[d.id]; const hh = m.u * UH - 0.004
   const y = 0.05 + ((d.uPos ?? 1) - 1) * UH + hh / 2
   const col = m.categoria === 'ups' ? '#3b3f38' : m.categoria === 'patch' ? '#A39E94' : m.categoria === 'switch' ? '#E6D7C8' : '#C9C3B6'
   const poe = m.categoria === 'switch' ? poeDemandaSwitch(p, d.id) : 0
-  const ports = (m.categoria === 'switch' || m.categoria === 'patch') ? m.puertos : 0
+  const ports = detalle && (m.categoria === 'switch' || m.categoria === 'patch') ? m.puertos : 0
   return <group position={[0, y, 0.1]}>
     <mesh onClick={e => { e.stopPropagation(); select(d.id) }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel ? '#C46B49' : '#000'} emissiveIntensity={al ? 0.7 : sel ? 0.4 : 0} /></mesh>
     <group position={[0, hh * 0.9 + 0.02, 0.3]}><Badge a={al} /></group>
@@ -192,12 +194,19 @@ function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; se
     <Html position={[0.36, 0, 0.25]} distanceFactor={0.9}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FAF9F6cc', padding: '0 3px' }}>{d.id}</div></Html>
   </group>
 }
+/** Crea el renderer con antialias y, si el navegador no logra el contexto WebGL, reintenta con opciones más livianas (sin antialias, bajo consumo). */
+const LIVIANO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('liviano') // ?liviano=1: sin sombras ni antialias, para equipos con GPU justa
+const crearRenderer = (d: any) => {
+  if (LIVIANO) return new THREE.WebGLRenderer({ canvas: d.canvas, antialias: false, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: true })
+  try { return new THREE.WebGLRenderer({ ...d, preserveDrawingBuffer: true }) }
+  catch (e) { console.warn('WebGL: reintento con opciones livianas', e); return new THREE.WebGLRenderer({ canvas: d.canvas, antialias: false, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: true }) }
+}
 export default function Scene3D() {
   const p = useStore(s => s.p), piso = useStore(s => s.piso), n0 = nivelCam(useStore.getState().nivel)
   const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion), ver3d = useStore(s => s.ver3d)
   // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
-  return <Canvas shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F5F2EB' }}>
+  return <Canvas shadows={!LIVIANO} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F5F2EB' }}>
     <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
     <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}

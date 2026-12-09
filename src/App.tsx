@@ -18,10 +18,18 @@ import { Etiquetas, Plan } from './views/Extra2'
 import Informes from './views/Informes'
 import { Resumen, Auditoria, Presupuesto, Inventario, Pill } from './views/Paginas'
 
-class Aislar extends Component<{ children: ReactNode }, { err: boolean }> {
-  state = { err: false }
-  static getDerivedStateFromError() { return { err: true } }
-  render() { return this.state.err ? <div className="pad"><h3>El visor 3D no pudo iniciar</h3><p>WebGL no está disponible en este navegador/entorno. Los módulos de ingeniería, auditoría, presupuesto e inventario siguen operativos; el plano 2D es la vista alternativa.</p></div> : this.props.children }
+class Aislar extends Component<{ children: ReactNode }, { err: Error | null }> {
+  state: { err: Error | null } = { err: null }
+  static getDerivedStateFromError(err: Error) { return { err } }
+  componentDidCatch(err: Error) { console.error('Visor 3D:', err) }
+  render() {
+    const e = this.state.err; if (!e) return this.props.children
+    const ctx = /webgl|context/i.test(e.message)
+    return <div className="pad"><h3>El visor 3D no pudo iniciar</h3>
+      <p>{ctx ? 'El navegador no pudo crear el contexto WebGL (no está disponible o se agotaron los contextos activos). Recarga la página (F5) o cierra otras pestañas con 3D.' : 'Ocurrió un error al dibujar la escena 3D.'} Los módulos de ingeniería, auditoría, presupuesto e inventario siguen operativos; el plano 2D es la vista alternativa.</p>
+      <p className="note"><b>Detalle técnico:</b> {e.message}</p>
+      <button className="btn p" onClick={() => this.setState({ err: null })}>Reintentar</button>{' '}<a className="btn" href={location.pathname + '?vista=3d&liviano=1'}>Abrir en modo liviano</a></div>
+  }
 }
 const NAV: [string, [Vista, string, any][]][] = [
   ['Proyecto', [['resumen', 'Resumen', Home], ['requerimientos', 'Requerimientos', ClipboardList]]],
@@ -130,7 +138,7 @@ export default function App() {
           </Barra>
           <PanelHerramientas />
         </div>
-        <div style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
+        <div className="sin-sel" style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
       {presentacion && <Presentacion />}
     </main>
     <Inspector />

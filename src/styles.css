@@ -58,3 +58,4 @@ kbd{font:inherit;font-size:10px;border:1px solid var(--piedra);border-bottom-wid
 .mut{color:#6b665c;font-size:11px;line-height:1.35}
 .pop{position:absolute;top:calc(100% + 8px);left:0;width:300px;background:var(--blanco);border-radius:12px;box-shadow:0 8px 28px #0003,0 0 0 1px var(--beige);padding:12px;display:flex;flex-direction:column;gap:8px;z-index:9;font-size:12px}
 .pop-r{display:flex;gap:6px;flex-wrap:wrap}.pop label{display:flex;flex-direction:column;gap:2px;flex:1;font-size:11px;color:#6b665c}.pop input{font:inherit;padding:5px 6px;border:1px solid var(--piedra);border-radius:6px;width:100%}.pop hr{border:0;border-top:1px solid var(--beige);margin:2px 0}.pop .btn{padding:5px 9px;font-size:12px}
+.main svg,.sin-sel,.sin-sel *{user-select:none;-webkit-user-select:none}
