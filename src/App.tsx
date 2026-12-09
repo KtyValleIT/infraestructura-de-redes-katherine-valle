@@ -22,6 +22,7 @@ import { capacidadRack } from './engine/rack'
 import { BotonEditarRack, PanelRack, EditarU } from './views/PanelRack'
 import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, Lienzo, PanelHerramientas } from './views/Controles'
 import Scene3D from './views/Scene3D'
+import { BotonRecorrer, RecorridoHUD, VolverRecorrido } from './views/RecorridoUI'
 import Plano2D from './views/Plano2D'
 import { Topologia, Comparador, PASOS } from './views/Extra'
 import Requerimientos from './views/Requerimientos'
@@ -307,9 +308,11 @@ function AsaInspector() {
     onPointerMove={e => { if (on) setInspUI({ ancho: window.innerWidth - e.clientX }) }} onPointerUp={() => setOn(false)} onPointerCancel={() => setOn(false)} />
 }
 export default function App() {
-  const { ver3d, setVer3d, wifiOp, setWifiOp, capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent, wifiUI, fallas, inspUI, editar, herramienta, modoMuros, setModoMuros } = useStore()
+  const { ver3d, setVer3d, wifiOp, setWifiOp, capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent, wifiUI, fallas, inspUI, editar, herramienta, modoMuros, setModoMuros, rec } = useStore()
+  const caminando = rec.on && !rec.rack
   const [col, setCol] = useState(false), [msgCap, setMsgCap] = useState('')
   const [barra, setBarraE] = useState<'completa' | 'compacta' | 'min'>(() => { try { const v = localStorage.getItem('nexora.barra3d'); return v === 'compacta' || v === 'min' ? v : 'completa' } catch { return 'completa' } })
+  const barraEf = rec.on && rec.rack && barra === 'completa' ? 'compacta' : barra // al inspeccionar un rack desde el recorrido la barra no tapa el rack (la preferencia guardada no cambia)
   const setBarra = (v: 'completa' | 'compacta' | 'min') => { setBarraE(v); try { localStorage.setItem('nexora.barra3d', v) } catch { /* sin almacenamiento */ } }
   useEffect(() => { const k = (e: KeyboardEvent) => { if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
     if (e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() } else if (e.key === 'y') { e.preventDefault(); redo() } }
@@ -332,11 +335,11 @@ export default function App() {
   const r = resumen(validar(p, fallas))
   const es3d = vista === '3d' || vista === 'rack'
   useEffect(() => { if (!es3d) return
-    const k = (e: KeyboardEvent) => { if (/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (/^[1-5]$/.test(e.key)) setNivel(+e.key) }
+    const k = (e: KeyboardEvent) => { if (/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (/^[1-5]$/.test(e.key) && !(useStore.getState().rec.on && !useStore.getState().rec.rack)) setNivel(+e.key) }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [es3d, setNivel])
   const vv = vista === 'rack' ? '3d' : vista
   const ampBtn = ['plano', '3d', 'rack', 'topologia'].includes(vista)
-  return <div className={'app' + (sel ? '' : ' nosel')} style={{ '--iw': inspUI.cerrado ? '48px' : `${inspUI.ancho}px` } as React.CSSProperties}>
+  return <div className={'app' + (sel ? '' : ' nosel') + (caminando ? ' inm' : '')} style={{ '--iw': inspUI.cerrado ? '48px' : `${inspUI.ancho}px` } as React.CSSProperties}>
     <header className="top"><Marca tono="claro" size={26} /><span>{p.nombre}</span>{ampBtn && <HerramientaActiva />}<span className="sp" />
       {["plano", "3d", "rack", "topologia"].includes(vista) && <ResumenDiseno r={r} />}<span className="tag">{r.criticos ? `${r.criticos} críticos` : 'Sin críticos'} · {r.no} no cumplen · {r.adv} adv.</span>
       <button className="btn" title="Deshacer (Ctrl+Z)" disabled={!past.length} onClick={undo}><Undo2 size={14} /></button><button className="btn" title="Rehacer (Ctrl+Y)" disabled={!future.length} onClick={redo}><Redo2 size={14} /></button>
@@ -347,9 +350,9 @@ export default function App() {
     <main className="main">
       {vv === 'resumen' && <Resumen />}{vv === 'etiquetas' && <Etiquetas />}{vv === 'plan' && <Plan />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
       {es3d && <>
-        {vista === '3d' && capas.wifi && !inspeccionaRack(p, sel, nivel) && <div style={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, background: '#fffe', borderRadius: 8, padding: '6px 10px', maxWidth: 520 }}><LeyendaWifi compacta /><InfoAP /><div className="note">Cobertura WiFi estimada y simulada; no es un estudio de RF. El volumen usa el alcance horizontal del modelo (con muros a 1 m de altura); su altura es solo referencial. Vista: {(['mapa', 'volumen', 'ambos'] as const).map(v => <button key={v} className={'btn' + (wifiUI.vol === v ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ vol: v })}>{v === 'mapa' ? 'Mapa' : v === 'volumen' ? 'Volumen' : 'Ambos'}</button>)} · Relleno <input type="range" aria-label="Relleno del volumen" min={0.03} max={0.4} step={0.01} value={wifiUI.opVol} onChange={e => useStore.getState().setWifiUI({ opVol: +e.target.value })} style={{ verticalAlign: 'middle', width: 70 }} /> Contorno <input type="range" aria-label="Contorno del volumen" min={0.1} max={1} step={0.05} value={wifiUI.opLinea} onChange={e => useStore.getState().setWifiUI({ opLinea: +e.target.value })} style={{ verticalAlign: 'middle', width: 70 }} /> · Banda: {(['2.4', '5'] as const).map(b => <button key={b} className={'btn' + (wifiUI.banda === b ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ banda: b })}>{b === '5' ? '5 GHz' : '2,4 GHz'}</button>)}</div></div>}
-        <div className={'ctrl' + (barra === 'compacta' ? ' cmp' : '')} data-barra={barra}>
-          {barra === 'min' ? <button className="btn bar-restaurar" data-testid="barra-restaurar" title="Mostrar la barra de herramientas 3D" onClick={() => setBarra('completa')}><PanelTop size={14} /> Herramientas</button> : <Barra>
+        {vista === '3d' && !caminando && capas.wifi && !inspeccionaRack(p, sel, nivel) && <div style={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, background: '#fffe', borderRadius: 8, padding: '6px 10px', maxWidth: 520 }}><LeyendaWifi compacta /><InfoAP /><div className="note">Cobertura WiFi estimada y simulada; no es un estudio de RF. El volumen usa el alcance horizontal del modelo (con muros a 1 m de altura); su altura es solo referencial. Vista: {(['mapa', 'volumen', 'ambos'] as const).map(v => <button key={v} className={'btn' + (wifiUI.vol === v ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ vol: v })}>{v === 'mapa' ? 'Mapa' : v === 'volumen' ? 'Volumen' : 'Ambos'}</button>)} · Relleno <input type="range" aria-label="Relleno del volumen" min={0.03} max={0.4} step={0.01} value={wifiUI.opVol} onChange={e => useStore.getState().setWifiUI({ opVol: +e.target.value })} style={{ verticalAlign: 'middle', width: 70 }} /> Contorno <input type="range" aria-label="Contorno del volumen" min={0.1} max={1} step={0.05} value={wifiUI.opLinea} onChange={e => useStore.getState().setWifiUI({ opLinea: +e.target.value })} style={{ verticalAlign: 'middle', width: 70 }} /> · Banda: {(['2.4', '5'] as const).map(b => <button key={b} className={'btn' + (wifiUI.banda === b ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ banda: b })}>{b === '5' ? '5 GHz' : '2,4 GHz'}</button>)}</div></div>}
+        {!caminando && <div className={'ctrl' + (barraEf === 'compacta' ? ' cmp' : '')} data-barra={barraEf}>
+          {barraEf === 'min' ? <button className="btn bar-restaurar" data-testid="barra-restaurar" title="Mostrar la barra de herramientas 3D" onClick={() => setBarra('completa')}><PanelTop size={14} /> Herramientas</button> : <Barra>
             <div className="tbg bar-estado"><div className="seg" role="group" aria-label="Tamaño de la barra"><button data-testid="barra-completa" className={barra === 'completa' ? 'on' : ''} title="Barra completa" onClick={() => setBarra('completa')}>Completa</button><button data-testid="barra-compacta" className={barra === 'compacta' ? 'on' : ''} title="Una sola línea" onClick={() => setBarra('compacta')}>Compacta</button><button data-testid="barra-min" title="Minimizar a un botón flotante" onClick={() => setBarra('min')}>Minimizar</button></div></div>
             <Grupo t="Zoom"><Seg items={[{ k: 1, t: 'Edificio' }, { k: 2, t: 'Piso' }, { k: 3, t: 'Sala' }, { k: 4, t: 'Rack' }, { k: 5, t: 'Puerto' }].map(i => ({ ...i, tip: `${i.t} · tecla ${i.k}` }))} activo={k => nivel === k} onPick={setNivel} /></Grupo>
             {(() => { const N = Math.max(...p.dispositivos.map(d => d.piso), 1), todos = Array.from({ length: N }, (_, i) => i + 1), sel3 = ver3d.length ? ver3d : todos
@@ -370,12 +373,14 @@ export default function App() {
               <Desliz icon={<Layers size={13} />} t="Explosión" tip="Separa los pisos" value={explosion} min={0} max={1} step={0.05} onChange={setExplosion} />
               <Tgl on={false} onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')} icon={<Camera size={14} />} t="Capturar" tip="Guarda una imagen del 3D para el informe" />{msgCap && <span style={{ fontSize: 11 }}>{msgCap}</span>}
             </Grupo>
+            <Grupo t="Recorrido"><BotonRecorrer /></Grupo>
             <Grupo t="Lienzo"><Lienzo /></Grupo>
             <Grupo t="Edición"><BotonEditar /><BotonEditarRack /></Grupo>
           </Barra>}
           <PanelHerramientas />
-        </div>
-        {vista === '3d' && <PanelRack />}
+        </div>}
+        {caminando && <RecorridoHUD />}{rec.on && rec.rack && <VolverRecorrido />}
+        {vista === '3d' && !caminando && <PanelRack />}
         <div className="sin-sel" style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
       {editar && herramienta === 'cable' && (vista === 'plano' || vista === '3d') && <PanelConexion />}
       {presentacion && <Presentacion />}

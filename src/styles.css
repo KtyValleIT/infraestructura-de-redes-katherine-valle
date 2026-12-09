@@ -135,3 +135,6 @@ table{font-size:12.5px;font-variant-numeric:tabular-nums}th{background:var(--bg)
 .ctrl.cmp .tb{flex-wrap:nowrap;overflow-x:auto;align-items:center;padding:3px 8px;gap:4px 10px;max-width:100%}
 .ctrl.cmp .tbc{display:none}.ctrl.cmp .tbg{flex:none}.ctrl.cmp .tbr{flex-wrap:nowrap}
 .bar-restaurar{box-shadow:0 2px 10px #0003;background:var(--surface)}
+
+/* Recorrido en primera persona: se oculta el marco de la aplicación (cabecera y menú lateral) sin tocar su estado */
+.app.inm{grid-template-rows:0 1fr}.app.inm .top{visibility:hidden;height:0;padding:0;border:0;overflow:hidden}.app.inm .side{width:0;padding:0;border:0;visibility:hidden}.app.inm .insp{top:0}

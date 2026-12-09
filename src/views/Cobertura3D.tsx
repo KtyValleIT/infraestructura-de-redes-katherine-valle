@@ -25,7 +25,8 @@ export function Cobertura3D({ ap, ya, banda }: { ap: Dispositivo; ya: number; ba
   const v = useMemo(() => volumenAP(p, ap, paramsDe(p), banda), [p, ap, banda])
   const geo = useMemo(() => ({ ac: cupula(v.aceptable, ya), fu: cupula(v.fuerte, ya) }), [v, ya])
   const hayAP = !!sel && p.dispositivos.some(d => d.id === sel && esAP(d))
-  const f = !hayAP ? 1 : sel === ap.id ? 2.2 : 0.3, fl = !hayAP ? 1 : sel === ap.id ? 1.5 : 0.35 // destaca el AP seleccionado y atenúa los demás
+  const dentro = useStore(s => s.rec.on && !s.rec.rack) // en el recorrido el relleno se aligera para no velar lo que se ve desde dentro del volumen; el contorno no cambia
+  const f = (!hayAP ? 1 : sel === ap.id ? 2.2 : 0.3) * (dentro ? 0.4 : 1), fl = !hayAP ? 1 : sel === ap.id ? 1.5 : 0.35 // destaca el AP seleccionado y atenúa los demás
   const mats = useMemo(() => {
     const fill = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: Math.min(0.6, o), depthWrite: false, side: THREE.DoubleSide })
     const line = (c: string, o: number) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: Math.min(1, o), depthWrite: false })

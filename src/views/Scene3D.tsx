@@ -20,6 +20,8 @@ import { altoInterior, altoMuro, cotaPiso } from '../engine/alturas'
 import { espesorVisual, materialDe } from '../engine/wifi'
 import { Cobertura3D } from './Cobertura3D'
 import { Mobiliario3D } from './Mobiliario3D'
+import { Recorrido } from './Recorrido3D'
+import { camRec } from './camRec'
 import { MuroPieza, Puerta, Ventana, Puesto, PisosAmbiente, CieloRaso, matPiso } from './Arquitectura3D'
 import { Cuerpo, Gabinete, PatchCord, AP3D, Camara3D, ContornoSuelo, RelojLeds, dispPuertos, posPuerto, UH, type EstPuerto } from './Telecom3D'
 import { ping, claveRes } from '../engine/conectividad'
@@ -66,12 +68,13 @@ function Rig() {
     if (kv !== vo.current && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) { vo.current = kv; const pc = camera as THREE.PerspectiveCamera; if (inset > 1) pc.setViewOffset(W, H, 0, -inset / 2, W, H); else pc.clearViewOffset(); pc.updateProjectionMatrix() }
     c.current.enabled = !useStore.getState().arrastre && !useStore.getState().rackDrag
     const n = foco ?? nivelCam(nivel)
-    if (primera.current) { primera.current = false; camera.position.copy(V3(n.pos)); c.current.target.copy(V3(n.tgt)); c.current.update(); return }
+    if (primera.current) { primera.current = false; const g = camRec.restaurar; if (g && !useStore.getState().rec.on) { camRec.restaurar = null; camera.position.copy(V3(g.pos)); c.current.target.copy(V3(g.tgt)); c.current.update(); t.current = 99; return } camera.position.copy(V3(n.pos)); c.current.target.copy(V3(n.tgt)); c.current.update(); return } // al salir del recorrido vuelve la cámara orbital guardada
     if (t.current > 1.8) return
     t.current += dt
     const k = 1 - Math.exp(-5 * dt)
     camera.position.lerp(V3(n.pos), k); c.current.target.lerp(V3(n.tgt), k); c.current.update()
   })
+  useFrame(() => { if (c.current && !useStore.getState().rec.on) camRec.actual = { pos: camera.position.toArray(), tgt: c.current.target.toArray() } })
   return <OrbitControls ref={c} makeDefault enableDamping dampingFactor={0.12} zoomSpeed={1.1} minDistance={0.25} maxDistance={90} maxPolarAngle={Math.PI / 2.05} />
 }
 /** Cobertura WiFi ESTIMADA (radial idealizada): mapa de calor en el piso + anillos + cúpula truncada al piso. Se dibuja dentro del grupo del AP (x,z locales = 0). */
@@ -291,16 +294,16 @@ const crearRenderer = (d: any) => {
 }
 export default function Scene3D() {
   const p = useStore(s => s.p), piso = useStore(s => s.piso), n0 = nivelCam(useStore.getState().nivel)
-  const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion), ver3d = useStore(s => s.ver3d)
+  const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion), ver3d = useStore(s => s.ver3d), rec = useStore(s => s.rec), caminando = rec.on && !rec.rack
   // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
-  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
+  const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => caminando ? n <= rec.piso : ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5)) // recorrido: sin los pisos de arriba (no hay losa sobre la cabeza)
   return <Canvas shadows={LIVIANO ? false : 'soft'} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F4F5F7' }}>
     <ambientLight intensity={0.28} color="#FFF8F0" /><hemisphereLight args={['#E8F0FF', '#8A8378', 0.78]} />
     <directionalLight position={[18, 30, 12]} color="#FFF2DC" intensity={1.7} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={4} shadow-camera-left={-30} shadow-camera-right={30} shadow-camera-top={30} shadow-camera-bottom={-30} shadow-camera-far={90} />
     <directionalLight position={[-14, 10, -10]} color="#CFE0FF" intensity={0.45} />{/* relleno frío: luz de cielo entrando por las ventanas; sin sombras (una sola luz para toda la escena) */}
     <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#C4C7CC" roughness={0.95} /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
-    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar /><Rig /><RelojLeds />
+    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar />{caminando ? <Recorrido /> : <Rig />}<RelojLeds />
     <HtmlEstable position={[0, 0, 0]}><span /></HtmlEstable>
   </Canvas>
 }

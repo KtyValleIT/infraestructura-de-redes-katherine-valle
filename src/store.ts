@@ -26,6 +26,10 @@ export type Herramienta = TipoFinal | 'mobiliario' | 'rack' | 'muro' | 'puerta' 
 /** Estado de la herramienta «Conectar cable»: medio, extremos y puertos elegidos (null = sin elegir). `rack`: rack tocado para elegir uno de sus equipos. */
 export interface Conexion { medio: Medio; origen: string | null; destino: string | null; pOrigen?: number; pDestino?: number; rack: string | null }
 export const CONEXION0: Conexion = { medio: 'cat6', origen: null, destino: null, rack: null }
+/** Recorrido en primera persona. `pausa`: motivo por el que el movimiento está detenido (null = activo). `guardado`: configuración a restaurar al salir. */
+export interface Rec { on: boolean; rack: boolean; pausa: null | 'esc' | 'panel' | 'foco'; piso: number; modo: 'lock' | 'arrastre'; sens: number; apunta: { id: string; tipo: 'puerta' | 'equipo' | 'rack'; txt: string; abierta?: boolean; rackId?: string } | null; cerca: string | null; aviso: { n: number; t: string } | null; guardado: Guardado | null }
+export interface Guardado { capas: S['capas']; modoMuros: S['modoMuros']; explosion: number; ver3d: number[]; nivel: number; piso: number; sel: string | null; foco: Foco | null; vista: Vista; editar: boolean; herramienta: Herramienta }
+export const REC0: Rec = { on: false, rack: false, pausa: null, piso: 1, modo: 'lock', sens: 1, apunta: null, cerca: null, aviso: null, guardado: null }
 export interface Arrastre { id: string; rack: boolean; mob?: boolean; piso: number; x: number; z: number; mov: boolean }
 interface S {
   esc: Escenario; p: Proyecto; vista: Vista; piso: number; sel: string | null
@@ -69,6 +73,7 @@ interface S {
   fallas: Fallas; toggleOff: (id: string) => void; toggleCut: (id: string) => void; setApagon: (v: boolean) => void; limpiarFallas: () => void
   mobTipo: TipoMueble; mobRot: 0 | 90 | 180 | 270; setMobTipo: (t: TipoMueble) => void; mobPrev: { piso: number; x: number; z: number } | null; setMobPrev: (v: { piso: number; x: number; z: number } | null) => void
   regenerarTodoMob: (n: NivelMob) => void; moverMob: (id: string, x: number, z: number) => void; rotarMob: (id: string) => void; quitarMob: (id: string) => void; regenerarMob: (ambId: string) => void; colorMuros: (id: string, color: string | null, alcance: AlcanceColor) => void
+  rec: Rec; setRec: (c: Partial<Rec>) => void; entrarRec: () => void; salirRec: () => void; rackRec: (rackId: string) => void; volverRec: () => void; avisoRec: (t: string) => void
   usarProyecto: (p: Proyecto) => void; guardadoEn: string | null; importar: (txt: string) => boolean; reiniciar: () => void
 }
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
@@ -88,6 +93,17 @@ export const useStore = create<S>((set, get) => ({
   esc: (ini?.esc as Escenario) ?? escQ, p: ini?.p ?? demoProyecto(escQ), guardadoEn: ini?.guardadoEn ?? null, vista: (qs.get('vista') as Vista) ?? 'resumen', piso: 1, sel: qs.get('sel'),
   capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false, cielo: true, mobiliario: true }, foco: null,
   modoMuros: 'corte', setModoMuros: m => set({ modoMuros: m }), puertas: {}, togglePuerta: id => set(s => ({ puertas: { ...s.puertas, [id]: !s.puertas[id] } })),
+  rec: REC0, setRec: c => set(s => ({ rec: { ...s.rec, ...c } })), avisoRec: t => set(s => ({ rec: { ...s.rec, aviso: { n: (s.rec.aviso?.n ?? 0) + 1, t } } })),
+  // Entrar guarda la configuración a restaurar y deja la escena lista para caminar (muros sólidos, cielo y mobiliario visibles, pisos sin separar); las capas técnicas conservan su estado.
+  entrarRec: () => set(s => { if (s.rec.on) return s
+    const g: Guardado = { capas: { ...s.capas }, modoMuros: s.modoMuros, explosion: s.explosion, ver3d: s.ver3d, nivel: s.nivel, piso: s.piso, sel: s.sel, foco: s.foco, vista: s.vista, editar: s.editar, herramienta: s.herramienta }
+    const piso = s.ver3d.length === 1 ? s.ver3d[0] : s.piso
+    return { vista: '3d' as Vista, rec: { ...REC0, on: true, piso, guardado: g, sens: s.rec.sens }, capas: { ...s.capas, cielo: true, mobiliario: true, xray: false }, modoMuros: 'solidos' as const, explosion: 0, ver3d: [], nivel: 1, foco: null, sel: null, editar: false, herramienta: null, candidatos: null } }),
+  salirRec: () => set(s => { const g = s.rec.guardado; if (!s.rec.on) return s
+    return { rec: { ...REC0, sens: s.rec.sens }, ...(g ? { capas: g.capas, modoMuros: g.modoMuros, explosion: g.explosion, ver3d: g.ver3d, nivel: g.nivel, piso: g.piso, sel: g.sel, foco: g.foco, vista: g.vista, editar: g.editar, herramienta: g.herramienta } : {}) } }),
+  // Inspección del rack: se reutiliza la vista de rack existente; la pose del recorrido se conserva fuera del store para volver exactamente al mismo punto.
+  rackRec: id => set(s => s.rec.on ? { rec: { ...s.rec, rack: true, pausa: null, apunta: null }, nivel: 4, foco: null, sel: id } : s),
+  volverRec: () => set(s => s.rec.on ? { rec: { ...s.rec, rack: false, pausa: 'panel' as const }, nivel: 1, foco: null, sel: null } : s),
   localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
   setEsc: e => set({ fallas: SIN_FALLAS, esc: e, p: demoProyecto(e), sel: null, traza: null }),
   setVista: v => set(s => ({ vista: v, candidatos: null, herramienta: null, ...(s.wifiUI.consulta ? { wifiUI: { ...s.wifiUI, consulta: false } } : {}), ...(s.ping.pick ? { ping: { ...s.ping, pick: '' as const } } : {}) })), // los modos de interacción no sobreviven a un cambio de vista
