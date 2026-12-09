@@ -1,4 +1,4 @@
-import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Camera, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, PanelRight, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye } from 'lucide-react'
+import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Camera, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, PanelRight, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye, PanelTop } from 'lucide-react'
 import { inspeccionaRack } from './views/foco'
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore, type Vista } from './store'
@@ -16,6 +16,8 @@ import { presupuesto, largoPermanente, largoCanal, metricasRack, poeDemandaSwitc
 import { eliminable } from './engine/edicion'
 import { plantaDe, areaAmbiente, largoMuro, murosCruzados, huellaDe } from './engine/planta'
 import { altoInterior, altoMuro, esMediaAltura } from './engine/alturas'
+import { capacidadRack } from './engine/rack'
+import { BotonEditarRack, PanelRack, EditarU } from './views/PanelRack'
 import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, Lienzo, PanelHerramientas } from './views/Controles'
 import Scene3D from './views/Scene3D'
 import Plano2D from './views/Plano2D'
@@ -192,7 +194,7 @@ function Inspector() {
     {muro && <>{S('g', 'Dimensiones y posición', <EditorMuro muro={muro} piso={pl.piso} />)}{S('f', 'Propiedades físicas', <><MaterialMuro muro={muro} /><div className="note">Geometría de la planta tipo estimada; no altera el largo de los cables.</div></>)}{S('a', 'Acciones', acciones)}</>}
     {aber && <>{S('g', 'Información general', <><K a="Muro" b={aber.muroId} /><K a="Ancho" b={aber.ancho + ' m'} /></>)}{S('a', 'Acciones', acciones)}</>}
     {amb && <>{S('g', 'Información general', <><label className="note">Nombre<br /><input value={amb.nombre} onChange={e => renombrar(amb.id, e.target.value)} style={{ width: '100%' }} /></label><K a="Área estimada" b={areaAmbiente(pl, amb).toFixed(1) + ' m²'} /></>)}{S('a', 'Acciones', acciones)}</>}
-    {rack && rm && <>{S('g', 'Información general', <><K a="Ocupación" b={`${rm.uOcupadas}/${rack.uTotal} U (${(rm.ocupacion * 100).toFixed(0)}%)`} /><K a="Puertos" b={`${rm.usados}/${rm.puertos}`} />{nav}</>)}
+    {rack && rm && <>{S('g', 'Información general', <><K a="Ocupación" b={`${rm.uOcupadas}/${rack.uTotal} U (${(rm.ocupacion * 100).toFixed(0)}%)`} /><K a="Puertos" b={`${rm.usados}/${rm.puertos}`} /><K a="Mayor bloque libre" b={`${capacidadRack(p, rack).mayorBloque} U`} />{nav}</>)}
       {S('a', 'Acciones', acciones)}
       {S('e', 'Alimentación y consumo', <><K a="Consumo (propio+PoE)" b={`${rm.consumoW.toFixed(0)} W`} /><K a="Disipación" b={`${rm.btuh.toFixed(0)} BTU/h`} />{p.upsId && <K a="Autonomía UPS (estim.)" b={`${autonomiaUPS(p).toFixed(0)} min`} />}</>, false)}
       {S('f', 'Propiedades físicas', <><K a="Peso" b={`${rm.pesoKg.toFixed(1)} / ${rack.maxKg} kg`} /><MoverRack id={rack.id} x={rack.x} z={rack.z} mover={moverRack} w={huellaDe(p).w} d={huellaDe(p).d} /><div className="note">Valores calculados desde el inventario del proyecto.</div></>, false)}</>}
@@ -204,7 +206,7 @@ function Inspector() {
         <div className="note" style={{ margin: '6px 0' }}>Reserva <input type="number" min={0} step={0.5} value={cab.reservaM} onChange={e => editarCable(cab.id, { reservaM: +e.target.value })} style={{ width: 56 }} /> m · patch <input type="number" min={0} step={0.5} value={cab.patchM} onChange={e => editarCable(cab.id, { patchM: +e.target.value })} style={{ width: 56 }} /> m · medio <select value={cab.medio} onChange={e => editarCable(cab.id, { medio: e.target.value as typeof cab.medio })}>{Object.keys(COSTO_CABLE_M).map(m => <option key={m}>{m}</option>)}</select></div>
         <div className="note">Colores = convención gráfica del programa, no estándar. Pulsos = simulación del modelo, no tráfico real.</div></>, false)}
       {S('s', 'Estado y advertencias', propios.length ? propios.map(h => <div key={h.codigo} style={{ margin: '8px 0' }}><Pill e={h.estado} /> <small>{h.explicacion}</small></div>) : <div className="note">Sin hallazgos para este cable.</div>)}</>}
-    {dev && <>{S('g', 'Información general', <><K a="Tipo" b={m ? `${m.fabricante} ${m.modelo}` : 'Equipo final'} />{dev.rackId && <K a="Ubicación" b={`${nombreRack(p, dev.rackId)} · U${dev.uPos ?? '—'}`} />}
+    {dev && <>{S('g', 'Información general', <><K a="Tipo" b={m ? `${m.fabricante} ${m.modelo}` : 'Equipo final'} />{dev.rackId && <K a="Ubicación" b={`${nombreRack(p, dev.rackId)} · U${dev.uPos ?? '—'}`} />}{dev.rackId && <EditarU id={dev.id} />}
         {m?.categoria === 'switch' && <label className="note">Sustituir modelo:<br /><select onChange={e => cambiarModelo(dev.id, e.target.value)} value={dev.modeloId}>{CATALOGO.filter(x => x.categoria === 'switch').map(x => <option key={x.id} value={x.id}>{x.fabricante} {x.modelo}</option>)}</select></label>}{nav}</>)}
       {S('a', 'Acciones', acciones)}
       {S('c', 'Conectividad y puertos', <>
@@ -276,6 +278,8 @@ function AsaInspector() {
 export default function App() {
   const { ver3d, setVer3d, wifiOp, setWifiOp, capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent, wifiUI, fallas, inspUI, editar, herramienta } = useStore()
   const [col, setCol] = useState(false), [msgCap, setMsgCap] = useState('')
+  const [barra, setBarraE] = useState<'completa' | 'compacta' | 'min'>(() => { try { const v = localStorage.getItem('nexora.barra3d'); return v === 'compacta' || v === 'min' ? v : 'completa' } catch { return 'completa' } })
+  const setBarra = (v: 'completa' | 'compacta' | 'min') => { setBarraE(v); try { localStorage.setItem('nexora.barra3d', v) } catch { /* sin almacenamiento */ } }
   useEffect(() => { const k = (e: KeyboardEvent) => { if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
     if (e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() } else if (e.key === 'y') { e.preventDefault(); redo() } }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
@@ -313,8 +317,9 @@ export default function App() {
       {vv === 'resumen' && <Resumen />}{vv === 'etiquetas' && <Etiquetas />}{vv === 'plan' && <Plan />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
       {es3d && <>
         {vista === '3d' && capas.wifi && !inspeccionaRack(p, sel, nivel) && <div style={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, background: '#fffe', borderRadius: 8, padding: '6px 10px', maxWidth: 520 }}><LeyendaWifi compacta /><div className="note">Cobertura WiFi estimada y simulada; no es un estudio de RF. Vista: {(['mapa', 'volumen', 'ambos'] as const).map(v => <button key={v} className={'btn' + (wifiUI.vol === v ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ vol: v })}>{v === 'mapa' ? 'Mapa' : v === 'volumen' ? 'Volumen' : 'Ambos'}</button>)} · Transparencia del volumen <input type="range" min={0.1} max={1.5} step={0.1} value={wifiUI.opVol} onChange={e => useStore.getState().setWifiUI({ opVol: +e.target.value })} style={{ verticalAlign: 'middle', width: 80 }} /> · Banda: {(['2.4', '5'] as const).map(b => <button key={b} className={'btn' + (wifiUI.banda === b ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ banda: b })}>{b === '5' ? '5 GHz' : '2,4 GHz'}</button>)}</div></div>}
-        <div className="ctrl">
-          <Barra>
+        <div className={'ctrl' + (barra === 'compacta' ? ' cmp' : '')} data-barra={barra}>
+          {barra === 'min' ? <button className="btn bar-restaurar" data-testid="barra-restaurar" title="Mostrar la barra de herramientas 3D" onClick={() => setBarra('completa')}><PanelTop size={14} /> Herramientas</button> : <Barra>
+            <div className="tbg bar-estado"><div className="seg" role="group" aria-label="Tamaño de la barra"><button data-testid="barra-completa" className={barra === 'completa' ? 'on' : ''} title="Barra completa" onClick={() => setBarra('completa')}>Completa</button><button data-testid="barra-compacta" className={barra === 'compacta' ? 'on' : ''} title="Una sola línea" onClick={() => setBarra('compacta')}>Compacta</button><button data-testid="barra-min" title="Minimizar a un botón flotante" onClick={() => setBarra('min')}>Minimizar</button></div></div>
             <Grupo t="Zoom"><Seg items={[{ k: 1, t: 'Edificio' }, { k: 2, t: 'Piso' }, { k: 3, t: 'Sala' }, { k: 4, t: 'Rack' }, { k: 5, t: 'Puerto' }].map(i => ({ ...i, tip: `${i.t} · tecla ${i.k}` }))} activo={k => nivel === k} onPick={setNivel} /></Grupo>
             {(() => { const N = Math.max(...p.dispositivos.map(d => d.piso), 1), todos = Array.from({ length: N }, (_, i) => i + 1), sel3 = ver3d.length ? ver3d : todos
               const pick = (k: number) => { if (k === 0) return setVer3d([]); if (!ver3d.length) return setVer3d([k]); const x = sel3.includes(k) ? sel3.filter(v => v !== k) : [...sel3, k].sort(); setVer3d(x.length === 0 || x.length === N ? [] : x) }
@@ -332,10 +337,11 @@ export default function App() {
               <Tgl on={false} onClick={() => setMsgCap(capturar() ? `Captura guardada (${capturas.length + 1}) · va al informe` : 'No se pudo capturar')} icon={<Camera size={14} />} t="Capturar" tip="Guarda una imagen del 3D para el informe" />{msgCap && <span style={{ fontSize: 11 }}>{msgCap}</span>}
             </Grupo>
             <Grupo t="Lienzo"><Lienzo /></Grupo>
-            <Grupo t="Edición"><BotonEditar /></Grupo>
-          </Barra>
+            <Grupo t="Edición"><BotonEditar /><BotonEditarRack /></Grupo>
+          </Barra>}
           <PanelHerramientas />
         </div>
+        {vista === '3d' && <PanelRack />}
         <div className="sin-sel" style={{ position: 'absolute', inset: 0 }}><Aislar><Scene3D /></Aislar></div></>}
       {editar && herramienta === 'cable' && (vista === 'plano' || vista === '3d') && <PanelConexion />}
       {presentacion && <Presentacion />}

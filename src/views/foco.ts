@@ -1,6 +1,6 @@
 import type { Proyecto } from '../engine/types'
 import { modelo } from '../engine/catalog'
-import { cotaPiso } from '../engine/alturas'
+import { cotaPiso, altoInterior } from '../engine/alturas'
 const UH = 0.04445
 export type V3 = [number, number, number]
 export interface Foco { pos: V3; tgt: V3 }
@@ -27,6 +27,9 @@ export function focoPara(p: Proyecto, id: string, ex: number, dist = 1.1): Foco 
     const r = p.racks.find(x => x.id === d.rackId)!, y = yPiso(p, r.piso, ex) + 0.05 + ((d.uPos ?? 1) - 0.5) * UH
     return { tgt: [r.x, y, r.z + 0.325], pos: [r.x + dist * 0.12, y + dist * 0.07, r.z + 0.325 + dist] }
   }
+  if (d && (d.id.includes('CAM') || (d.modeloId && modelo(d.modeloId).categoria === 'ap'))) { // AP y cámaras van en el cielo: primer plano desde abajo y de lado, centrado en el objeto
+    const y = yPiso(p, d.piso, ex) + altoInterior(p, d.piso) + (d.id.includes('CAM') ? -0.1 : 0.15) * 1.3
+    return { tgt: [d.x, y, d.z], pos: [d.x + 0.9, y - 0.75, d.z + 1.15] } }
   if (d) { const y = yPiso(p, d.piso, ex) + 1; return { tgt: [d.x, y, d.z], pos: [d.x + 5, y + 4, d.z + 6] } }
   const c = p.cables.find(x => x.id === id)
   if (c) {

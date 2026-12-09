@@ -12,6 +12,11 @@ export const esEnlaceInfra = (p: Proyecto, c: Cable) => esDatos(c) && esInfraRac
 export const enlacesInfra = (p: Proyecto) => p.cables.filter(c => esEnlaceInfra(p, c))
 
 /** Topología base determinista: conmutadores secundarios → núcleo (primer switch, preferentemente P01-SW01) → firewall (si hay) → router; routers adicionales al mismo equipo interno. */
+/** Recorrido vertical del uplink entre dos equipos de rack (depende de su U). Única fuente: también la usa el movimiento de equipos. */
+export function rutaUplink(p: Proyecto, a: Dispositivo, b: Dispositivo): [number, number, number][] {
+  const uy = (d: Dispositivo) => cotaPiso(p, d.piso) + 0.2 + (d.uPos ?? 1) * 0.04445
+  return [[a.x, uy(a), a.z], [b.x, uy(b), b.z]]
+}
 function enlacesBase(p: Proyecto): Cable[] {
   const infra = p.dispositivos.filter(d => esInfraRack(d)), sw = infra.filter(d => cat(d) === 'switch'), rt = infra.filter(d => cat(d) === 'router'), fw = infra.filter(d => cat(d) === 'firewall')
   if (!sw.length) return []
@@ -19,8 +24,7 @@ function enlacesBase(p: Proyecto): Cable[] {
   sw.filter(s => s !== nucleo).forEach(s => pares.push([s, nucleo]))
   if (fw[0]) pares.push([nucleo, fw[0]])
   rt.forEach(r => (r === rt[0] && fw[0] ? pares.push([fw[0], r]) : pares.push([interno, r])))
-  const uy = (d: Dispositivo) => cotaPiso(p, d.piso) + 0.2 + (d.uPos ?? 1) * 0.04445
-  return pares.filter(([a, b]) => a !== b).map(([a, b]) => ({ id: `UPL-${a.id}-${b.id}`, medio: 'cat6' as const, origen: a.id, destino: b.id, ruta: [[a.x, uy(a), a.z], [b.x, uy(b), b.z]] as [number, number, number][], reservaM: 0.5, patchM: 0.5 }))
+  return pares.filter(([a, b]) => a !== b).map(([a, b]) => ({ id: `UPL-${a.id}-${b.id}`, medio: 'cat6' as const, origen: a.id, destino: b.id, ruta: rutaUplink(p, a, b), reservaM: 0.5, patchM: 0.5 }))
 }
 /** Migración y generación: agrega los uplinks explícitos que faltan una sola vez (marca `infraV`). Los proyectos ya marcados no se tocan,
  *  así que un uplink eliminado a propósito no reaparece. Nunca sobrescribe cables existentes entre el mismo par de equipos. */

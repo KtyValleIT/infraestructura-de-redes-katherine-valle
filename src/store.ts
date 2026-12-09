@@ -5,6 +5,7 @@ import { conectar, candidatosConexion } from './engine/conexion'
 import { fijarVias as fijarViasE } from './engine/recorrido'
 import { redimensionar as redimE, ajustarAlContenido, proyectoBlanco } from './engine/lienzo'
 import { agregarMuro, agregarAbertura, agregarAmbiente, renombrarAmbiente } from './engine/planta'
+import { moverEnRack, instalarModelo, instalarExistente, retirarDeRack } from './engine/rack'
 import { moverRack as moverRackE, agregarFinal, agregarRack, moverFinal, quitarElemento, quitarCable as quitarCableE, editarCable as editarCableE, editarPoe as editarPoeE, type TipoFinal } from './engine/edicion'
 import { modelo } from './engine/catalog'
 import { plantaDe, editarMuro as editarMuroE, type CambioMuro } from './engine/planta'
@@ -37,6 +38,10 @@ interface S {
   editar: boolean; setEditar: (b: boolean) => void
   arrastre: Arrastre | null; setArrastre: (a: Arrastre | null) => void; soltar: () => void
   herramienta: Herramienta; setHerramienta: (h: Herramienta) => void
+  rackEd: boolean; setRackEd: (b: boolean) => void; rackDrag: { id: string; u: number; ok: boolean } | null; setRackDrag: (d: { id: string; u: number; ok: boolean } | null) => void
+  avisoRack: string; setAvisoRack: (m: string) => void
+  libreSel: { rackId: string; u: number } | null; setLibreSel: (l: { rackId: string; u: number } | null) => void
+  moverU: (id: string, uPos: number) => boolean; instalarEn: (rackId: string, u: number, modeloId: string | null, devId: string | null) => string | null; retirar: (id: string) => boolean
   rutaEd: boolean; setRutaEd: (b: boolean) => void; rutaDrag: boolean; setRutaDrag: (b: boolean) => void // edición gráfica del recorrido (2D)
   conexion: Conexion; setConexion: (c: Partial<Conexion>) => void; elegirConexion: (id: string) => void; iniciarConexion: (origen?: string) => void; confirmarConexion: () => string | null; fijarVias: (cableId: string, via: [number, number][]) => string | null
   redimensionar: (w: number, d: number, ancla?: 'centro' | 'esquina') => string | null; ajustarContenido: () => string | null; nuevoBlanco: (w: number, d: number) => void
@@ -103,7 +108,15 @@ export const useStore = create<S>((set, get) => ({
     if (a.mov) { const x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2; set(s => hist(s, a.rack ? moverRackE(s.p, a.id, x, z) : moverFinal(s.p, a.id, x, z))) }
     set({ arrastre: null, sel: a.id }) },
   herramienta: null, setHerramienta: h => set(s => ({ herramienta: h, ...(h ? { rutaEd: false } : {}), ...(h === 'cable' && s.herramienta !== 'cable' ? { conexion: CONEXION0 } : {}) })),
-  rutaEd: false, setRutaEd: b => set({ rutaEd: b, ...(b ? { herramienta: null, candidatos: null } : {}) }), rutaDrag: false, setRutaDrag: b => set({ rutaDrag: b }),
+  rackEd: false, setRackEd: b => set({ rackEd: b, rackDrag: null, libreSel: null, ...(b ? { herramienta: null, rutaEd: false } : {}) }), rackDrag: null, setRackDrag: d => set({ rackDrag: d }),
+  avisoRack: '', setAvisoRack: m => set({ avisoRack: m }),
+  libreSel: null, setLibreSel: l => set({ libreSel: l, ...(l ? { sel: null } : {}) }),
+  moverU: (id, uPos) => { const p0 = get().p, q = moverEnRack(p0, id, uPos); if (q === p0) return false; set(s => ({ ...hist(s, q), rackDrag: null })); return true },
+  instalarEn: (rackId, u, modeloId, devId) => { const p0 = get().p; let q: Proyecto | null = null, id: string | null = devId
+    if (devId) { const r = instalarExistente(p0, devId, rackId, u); q = r === p0 ? null : r } else if (modeloId) { const r = instalarModelo(p0, rackId, modeloId, u); if (r) { q = r.p; id = r.id } }
+    if (!q) return null; const nq = q; set(s => ({ ...hist(s, nq), libreSel: null, sel: id })); return id },
+  retirar: id => { const p0 = get().p, q = retirarDeRack(p0, id); if (q === p0) return false; set(s => hist(s, q)); return true },
+  rutaEd: false, setRutaEd: b => set({ rutaEd: b, ...(b ? { herramienta: null, candidatos: null, rackEd: false } : {}) }), rutaDrag: false, setRutaDrag: b => set({ rutaDrag: b }),
   conexion: CONEXION0, setConexion: c => set(s => ({ conexion: { ...s.conexion, ...c } })),
   iniciarConexion: origen => set(s => ({ editar: true, herramienta: 'cable', conexion: { ...CONEXION0, origen: origen ?? null }, ...(s.vista === 'plano' || s.vista === '3d' ? {} : { vista: 'plano' as Vista }), candidatos: null })),
   elegirConexion: id => { const s = get(); if (s.herramienta !== 'cable') return; const c = s.conexion

@@ -37,7 +37,7 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;lett
 .portada{justify-content:flex-end!important;gap:6px}.portada .barra{width:64px;height:6px;background:var(--accent);margin:40px 0 16px}.portada h1{font-size:44px!important;line-height:1.05}
 @media print{.portada{min-height:297mm!important;padding:24mm 20mm!important}.pagina{page-break-after:always}}
 /* Controles de los planos 2D/3D */
-.ctrl{position:absolute;left:16px;right:16px;top:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;pointer-events:none;z-index:5}.ctrl>*{pointer-events:auto}
+.ctrl{z-index:10;position:absolute;left:16px;right:16px;top:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;pointer-events:none;z-index:5}.ctrl>*{pointer-events:auto}
 .tb{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:flex-end;background:#FFFFFFf2;backdrop-filter:blur(6px);padding:8px 12px;border-radius:6px;box-shadow:0 4px 18px #0002,0 0 0 1px var(--line);width:fit-content;max-width:100%}
 .tbg{display:flex;flex-direction:column;gap:3px}.tbc{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .tbr{display:flex;gap:6px;align-items:center;min-height:30px}
@@ -130,3 +130,8 @@ table{font-size:12.5px;font-variant-numeric:tabular-nums}th{background:var(--bg)
 .hero{background:var(--graphite);margin:-28px -36px 22px;padding:20px 36px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--accent)}
 .top .btn,.top .tag,.top select{white-space:nowrap;flex:none}.top .btn{padding:5px 9px}
 .pad:has(>.hero){max-width:none}.pad:has(>.hero)>:not(.hero){max-width:1100px}
+
+/* 9.2.1 barra 3D de tres estados */
+.ctrl.cmp .tb{flex-wrap:nowrap;overflow-x:auto;align-items:center;padding:3px 8px;gap:4px 10px;max-width:100%}
+.ctrl.cmp .tbc{display:none}.ctrl.cmp .tbg{flex:none}.ctrl.cmp .tbr{flex-wrap:nowrap}
+.bar-restaurar{box-shadow:0 2px 10px #0003;background:var(--surface)}

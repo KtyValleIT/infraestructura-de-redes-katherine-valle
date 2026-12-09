@@ -4,8 +4,8 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { Ambiente, Abertura, Muro as MuroT, MaterialMuro } from '../engine/types'
 
-const BOX = new THREE.BoxGeometry(1, 1, 1), CIL = new THREE.CylinderGeometry(1, 1, 1, 14), ESF = new THREE.SphereGeometry(1, 10, 8), PLANO = new THREE.PlaneGeometry(1, 1)
-const std = (color: string, rough = 0.7, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra })
+export const BOX = new THREE.BoxGeometry(1, 1, 1), CIL = new THREE.CylinderGeometry(1, 1, 1, 14), ESF = new THREE.SphereGeometry(1, 10, 8), PLANO = new THREE.PlaneGeometry(1, 1)
+export const std = (color: string, rough = 0.7, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra })
 export const MAT = {
   madera: std('#9A6B43', 0.65), maderaClara: std('#C4A07A', 0.6), maderaOscura: std('#6F4E37', 0.6),
   plastico: std('#2B2D31', 0.55), plasticoClaro: std('#D4D4D8', 0.5), metal: std('#A1A1AA', 0.35, 0.85), metalOscuro: std('#52525B', 0.4, 0.8),
