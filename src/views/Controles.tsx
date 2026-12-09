@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { altoInterior, losaDe, totalPisos, cambiarAlturaPiso } from '../engine/alturas'
 import { Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil, Ruler } from 'lucide-react'
 import { useStore, type Herramienta } from '../store'
 import { huellaDe, HUELLA_TIPO } from '../engine/planta'
@@ -37,6 +38,8 @@ export const NOMBRE_HERR = (h: Exclude<Herramienta, null>) => HERR.find(x => x.h
 /** Panel lateral de herramientas (solo visible en modo edición) con pista contextual y atajos. */
 export function PanelHerramientas({ arquitectura = false, pista }: { arquitectura?: boolean; pista?: string }) {
   const { editar, herramienta, setHerramienta, sel, p, quitar } = useStore()
+  const [min, setMin] = useState(() => { try { return localStorage.getItem('nexora.herr.min') === '1' } catch { return false } }) // panel compacto: deja más espacio al plano
+  const alternar = () => setMin(v => { try { localStorage.setItem('nexora.herr.min', v ? '0' : '1') } catch {} return !v })
   useEffect(() => { if (!editar) return
     const k = (e: KeyboardEvent) => { if (/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName)) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel && eliminable(p, sel)) quitar(sel)
@@ -45,7 +48,8 @@ export function PanelHerramientas({ arquitectura = false, pista }: { arquitectur
   if (!editar) return null
   const lista = (arq: boolean) => HERR.filter(x => x.arq === arq).map(x => <button key={x.h} className={'hr' + (herramienta === x.h ? ' on' : '')} aria-pressed={herramienta === x.h} title={x.tip} onClick={() => setHerramienta(herramienta === x.h ? null : x.h)}>{x.icon}<span>{x.t}</span></button>)
   const puede = !!sel && eliminable(p, sel)
-  return <aside className="panel noprint" aria-label="Herramientas de edición">
+  return <aside className={'panel noprint' + (min ? ' min' : '')} aria-label="Herramientas de edición">
+    <button className="hr" aria-expanded={!min} title={min ? 'Expandir el panel de herramientas' : 'Compactar el panel de herramientas'} onClick={alternar}><span>{min ? '»' : '« Compactar'}</span>{min && <b aria-hidden>»</b>}</button>
     <div className="pista"><b>{herramienta ? `Colocando: ${NOMBRE_HERR(herramienta)}` : 'Modo edición'}</b><span>{pista ?? (herramienta ? 'Clic en el piso para colocar.' : 'Arrastra equipos y racks para moverlos. Elige una herramienta para agregar.')}</span><small><kbd>Esc</kbd> cancela · <kbd>Supr</kbd> elimina</small></div>
     <h6>Equipos</h6><div className="hrs">{lista(false)}</div>
     {arquitectura && <><h6>Estructura</h6><div className="hrs">{lista(true)}</div></>}
@@ -76,8 +80,35 @@ export function Lienzo() {
       <div className="pop-r">{PRESETS.map(([t, a, b]) => <button key={t} className="btn" onClick={() => { setW(a); setD(b); aplicar(a, b) }}>{t}</button>)}</div>
       {msg && <div className="warn">{msg}</div>}
       <hr />
+      <AlturasPisos />
+      <hr />
       <button className="btn" onClick={() => { if (confirm(`Empezar un proyecto en blanco de ${fm(w)} × ${fm(d)} m. Se reemplaza el proyecto actual (puedes deshacer con Ctrl+Z).`)) { nuevoBlanco(w, d); setAbierto(false) } }}>Nuevo proyecto en blanco con este tamaño</button>
       <small className="mut">Incluye un rack de arranque de 12 U con router, patch panel, organizador y un switch de referencia (supuesto). Sin UPS ni equipos finales.</small>
     </div>}
+  </div>
+}
+
+/** Alturas de cada piso (propiedades del edificio). Todo cambio muestra primero sus consecuencias y se aplica solo con confirmación. */
+function AlturasPisos() {
+  const { p, cambiarAltura } = useStore(), n = totalPisos(p)
+  const [pend, setPend] = useState<{ piso: number; alto: number; losa: number } | null>(null), [err, setErr] = useState(''), [ver, setVer] = useState(0) // ver: reinicia los campos al cancelar
+  const imp = pend ? cambiarAlturaPiso(p, pend.piso, pend.alto, pend.losa) : null
+  const fm1 = (v: number) => v.toFixed(2).replace('.', ',')
+  const campo = (piso: number, k: 'alto' | 'losa', v: number) => <input type="number" step={0.05} defaultValue={v} key={`${piso}${k}${v}${ver}`} aria-label={`${k === 'alto' ? 'Altura interior' : 'Separación entre plantas'} del piso ${piso}`} style={{ width: 62 }}
+    onBlur={e => { const x = +e.target.value; if (e.target.value === '' || Math.abs(x - v) < 1e-9) return; setErr(''); setPend({ piso, alto: k === 'alto' ? x : altoInterior(p, piso), losa: k === 'losa' ? x : losaDe(p, piso) }) }} />
+  return <div>
+    <b>Alturas de piso</b>
+    <small className="mut" style={{ display: 'block' }}>Altura interior = suelo a cielo. Separación = losa y cielo falso hasta el piso siguiente.</small>
+    {Array.from({ length: n }, (_, i) => i + 1).map(k => <div className="pop-r" key={k} style={{ alignItems: 'center' }}><span style={{ minWidth: 48 }}>Piso {k}</span><label>Altura (m){campo(k, 'alto', altoInterior(p, k))}</label><label>Separación (m){campo(k, 'losa', losaDe(p, k))}</label></div>)}
+    {pend && imp && <div className="warn" role="alertdialog" aria-label="Confirmar cambio de altura">
+      <b>Cambiar el piso {pend.piso} a {fm1(pend.alto)} m (separación {fm1(pend.losa)} m)</b>
+      {imp.error ? <div>{imp.error}</div> : <>
+        <div>Este cambio puede afectar:</div>
+        <ul style={{ margin: '4px 0 4px 16px', padding: 0 }}><li>Recorridos verticales del cableado</li><li>Longitudes y costos de enlaces</li><li>Cobertura WiFi dentro del piso y entre pisos</li><li>Posición de AP y cámaras de techo</li><li>Auditoría técnica</li></ul>
+        <div>Se recalcularán {imp.cablesAfectados} cable(s) ({imp.deltaM >= 0 ? '+' : ''}{fm1(imp.deltaM)} m de canal en total){imp.muros ? `; ${imp.muros} muro(s) se ajustan a la nueva altura` : ''}. Los pisos superiores suben o bajan con sus elementos y conservan su distribución horizontal.</div>
+        {imp.excedidos.length > 0 && <div style={{ color: '#B3321F' }}>Atención: {imp.excedidos.length} enlace(s) de cobre superarían los límites de 90 m permanente o 100 m de canal ({imp.excedidos.slice(0, 4).join(', ')}{imp.excedidos.length > 4 ? '…' : ''}).</div>}</>}
+      <div className="pop-r">{!imp.error && <button className="btn p" onClick={() => { const e = cambiarAltura(pend.piso, pend.alto, pend.losa); if (e) setErr(e); else { setErr(''); setPend(null) } }}>Aplicar y recalcular</button>}<button className="btn" onClick={() => { setPend(null); setErr(''); setVer(x => x + 1) }}>Cancelar</button></div>
+    </div>}
+    {err && <div className="warn">{err}</div>}
   </div>
 }

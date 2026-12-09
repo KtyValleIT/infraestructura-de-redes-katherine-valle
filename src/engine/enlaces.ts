@@ -1,3 +1,4 @@
+import { cotaPiso } from './alturas'
 import type { Cable, Dispositivo, Proyecto } from './types'
 import { modelo } from './catalog'
 import { conPuertos, esDatos } from './puertos'
@@ -18,7 +19,7 @@ function enlacesBase(p: Proyecto): Cable[] {
   sw.filter(s => s !== nucleo).forEach(s => pares.push([s, nucleo]))
   if (fw[0]) pares.push([nucleo, fw[0]])
   rt.forEach(r => (r === rt[0] && fw[0] ? pares.push([fw[0], r]) : pares.push([interno, r])))
-  const uy = (d: Dispositivo) => (d.piso - 1) * 3 + 0.2 + (d.uPos ?? 1) * 0.04445
+  const uy = (d: Dispositivo) => cotaPiso(p, d.piso) + 0.2 + (d.uPos ?? 1) * 0.04445
   return pares.filter(([a, b]) => a !== b).map(([a, b]) => ({ id: `UPL-${a.id}-${b.id}`, medio: 'cat6' as const, origen: a.id, destino: b.id, ruta: [[a.x, uy(a), a.z], [b.x, uy(b), b.z]] as [number, number, number][], reservaM: 0.5, patchM: 0.5 }))
 }
 /** Migración y generación: agrega los uplinks explícitos que faltan una sola vez (marca `infraV`). Los proyectos ya marcados no se tocan,

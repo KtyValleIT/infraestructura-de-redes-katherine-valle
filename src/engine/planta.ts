@@ -1,3 +1,4 @@
+import { altoInterior } from './alturas'
 import type { Abertura, Ambiente, Cable, Muro, PlantaPiso, Proyecto } from './types'
 
 export const HUELLA_TIPO = { w: 25, d: 14 } // planta tipo estimada (m)
@@ -111,4 +112,30 @@ export function murosCruzados(p: Proyecto, c: Cable): number {
     }
   }
   return n
+}
+
+export interface CambioMuro { x1?: number; z1?: number; largo?: number; orient?: 'h' | 'v'; alto?: number | null }
+const r2 = (v: number) => Math.round(v * 100) / 100
+/** Edita un muro (posición del punto inicial, largo, orientación y altura; null = altura del piso). Valida dimensiones positivas, límites del edificio, altura ≤ altura interior y que sus puertas/ventanas sigan cabiendo. Devuelve el proyecto sin cambios y el motivo si no es válido. */
+export function editarMuro(p: Proyecto, id: string, c: CambioMuro): { p: Proyecto; error?: string } {
+  const pl = conPlantas(p).find(q => q.muros.some(m => m.id === id)), m = pl?.muros.find(x => x.id === id); if (!pl || !m) return { p, error: 'El muro no existe.' }
+  const { w: W, d: D } = huellaDe(p), horiz = Math.abs(m.z2 - m.z1) < 1e-9, orient = c.orient ?? (horiz ? 'h' : 'v')
+  const x1 = c.x1 ?? m.x1, z1 = c.z1 ?? m.z1, L = c.largo ?? largoMuro(m)
+  if (![x1, z1, L].every(Number.isFinite)) return { p, error: 'Los valores deben ser números.' }
+  if (L <= 0) return { p, error: 'El largo debe ser positivo.' }
+  if (L < 0.5) return { p, error: 'El largo mínimo de un muro es 0,5 m.' }
+  const sg = orient === 'h' ? (m.x2 < m.x1 ? -1 : 1) : (m.z2 < m.z1 ? -1 : 1), x2 = orient === 'h' ? x1 + sg * L : x1, z2 = orient === 'h' ? z1 : z1 + sg * L
+  const dentro = (x: number, z: number) => x >= -1e-9 && x <= W + 1e-9 && z >= -1e-9 && z <= D + 1e-9
+  if (!dentro(x1, z1) || !dentro(x2, z2)) return { p, error: `El muro queda fuera del edificio (${W} × ${D} m). Ajusta la posición o el largo.` }
+  let alto: number | undefined = m.alto
+  if (c.alto === null) alto = undefined
+  else if (c.alto !== undefined) {
+    if (!Number.isFinite(c.alto) || c.alto <= 0) return { p, error: 'La altura debe ser positiva.' }
+    const max = altoInterior(p, pl.piso); if (c.alto > max + 1e-9) return { p, error: `La altura no puede superar la altura interior del piso (${r2(max)} m).` }
+    alto = c.alto >= max - 1e-9 ? undefined : r2(c.alto)
+  }
+  const mal = pl.aberturas.find(a => a.muroId === id && a.pos + a.ancho > L + 1e-9)
+  if (mal) return { p, error: `${mal.id} (${mal.tipo}) no cabe en el muro de ${r2(L)} m: elimínala o acorta el muro menos.` }
+  const nuevo: Muro = { ...m, x1: r2(x1), z1: r2(z1), x2: r2(x2), z2: r2(z2) }; if (alto === undefined) delete nuevo.alto; else nuevo.alto = alto
+  return { p: { ...p, plantas: conPlantas(p).map(q => (q.piso === pl.piso ? { ...q, muros: q.muros.map(k => (k.id === id ? nuevo : k)) } : q)) } }
 }

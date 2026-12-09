@@ -1,9 +1,10 @@
 import type { PlantaPiso } from '../engine/types'
 import { areaAmbiente, largoMuro } from '../engine/planta'
+import { ALTO_INT_DEF } from '../engine/alturas'
 
 const GRAF = '#252923', PISO = '#FBF9F4'
 /** Dibuja ambientes, muros, puertas, ventanas y mobiliario desde el modelo de planta (m → px con S). */
-export default function Arquitectura2D({ pl, S, f, editar, sel, onSelect, herr }: { pl: PlantaPiso; S: number; f: number; editar: boolean; sel: string | null; onSelect: (id: string) => void; herr: boolean }) {
+export default function Arquitectura2D({ pl, S, f, editar, sel, onSelect, herr, alto = ALTO_INT_DEF }: { pl: PlantaPiso; S: number; f: number; editar: boolean; sel: string | null; onSelect: (id: string) => void; herr: boolean; alto?: number }) {
   const hit = (id: string) => ({ 'data-obj': true, onClick: () => editar && !herr && onSelect(id), style: { cursor: editar && !herr ? 'pointer' : undefined, pointerEvents: editar && !herr ? 'auto' : 'none' } as React.CSSProperties })
   const g = Math.max(0.6, f) // los textos escalan con el lienzo, con un mínimo legible
   const anchoMuro = (t: string) => (t === 'exterior' ? Math.max(3.5, 9 * f) : Math.max(2.2, 5 * f))
@@ -24,8 +25,8 @@ export default function Arquitectura2D({ pl, S, f, editar, sel, onSelect, herr }
       </g>)}
     {/* muros */}
     {pl.muros.map(m => <g key={m.id}>
-      <line x1={m.x1 * S} y1={m.z1 * S} x2={m.x2 * S} y2={m.z2 * S} stroke={sel === m.id ? '#C46B49' : m.tipo === 'vidrio' ? '#46606a' : GRAF} strokeWidth={anchoMuro(m.tipo)} strokeLinecap="square" />
-      {editar && <line x1={m.x1 * S} y1={m.z1 * S} x2={m.x2 * S} y2={m.z2 * S} stroke="transparent" strokeWidth={14} {...hit(m.id)} />}
+      <line x1={m.x1 * S} y1={m.z1 * S} x2={m.x2 * S} y2={m.z2 * S} stroke={sel === m.id ? '#C46B49' : m.tipo === 'vidrio' ? '#46606a' : GRAF} strokeWidth={anchoMuro(m.tipo)} strokeLinecap="square" strokeDasharray={m.alto !== undefined && m.alto < alto - 1e-6 ? '7 4' : undefined} strokeOpacity={m.alto !== undefined && m.alto < alto - 1e-6 ? 0.6 : 1} />
+      {!herr && <line x1={m.x1 * S} y1={m.z1 * S} x2={m.x2 * S} y2={m.z2 * S} stroke="transparent" strokeWidth={14} data-obj onClick={() => onSelect(m.id)} style={{ cursor: 'pointer' }} />}
     </g>)}
     {/* aberturas */}
     {pl.aberturas.map(ab => {

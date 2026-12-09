@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { useSim } from './useSim'
 import type { Cable, Dispositivo } from '../engine/types'
@@ -14,6 +14,11 @@ export function Topologia() {
   const { p, select, sel, fallas, editarRed, ping: pg, setPing } = useStore(); const vs = vlans(p), pr = usePing(), hl = new Set(pr.activo ? pr.r!.saltos.map(s => s.cableId) : [])
   const infra = p.dispositivos.filter(esInfraRack), ups = enlacesInfra(p), sim = useSim(), { toggleOff } = useStore()
   const [exp, setExp] = useState<Record<string, boolean>>({}), [hv, setHv] = useState<string | null>(null), PER = 6
+  useEffect(() => { // «Mostrar en la topología»: si el equipo seleccionado está en un grupo VLAN contraído, se expande
+    const cs = p.cables.find(x => x.id === sel), d = p.dispositivos.find(x => x.id === (cs ? cs.origen : sel)); if (!d || d.vlan === undefined || d.rackId) return
+    const c = cs ?? p.cables.find(x => x.origen === d.id && x.medio !== 'power'); if (c && c.medio !== 'power' && !exp[c.destino + '|' + d.vlan]) setExp(e => ({ ...e, [c.destino + '|' + d.vlan]: true })) }, [sel])
+  const caja = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (!sel) return; const t = requestAnimationFrame(() => caja.current?.querySelector('[data-sel="1"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'auto' })); return () => cancelAnimationFrame(t) }, [sel, exp]) // centra el elemento seleccionado (incluye el que acaba de expandirse)
   // Niveles: routers arriba y cada nivel siguiente = equipos a un enlace más de distancia (grafo de enlaces explícitos). Sin enlace: última fila.
   const nivel: Record<string, number> = {}, cola = infra.filter(d => modelo(d.modeloId).categoria === 'router').map(d => d.id); cola.forEach(i => (nivel[i] = 0))
   while (cola.length) { const v = cola.shift()!; for (const c of ups) { const w = c.origen === v ? c.destino : c.destino === v ? c.origen : null; if (w && nivel[w] === undefined) { nivel[w] = nivel[v] + 1; cola.push(w) } } }
@@ -34,9 +39,10 @@ export function Topologia() {
   const Poder = ({ id, x, y, r }: { id: string; x: number; y: number; r: number }) => <g onClick={e => { e.stopPropagation(); toggleOff(id) }} style={{ cursor: 'pointer' }}><title>{fallas.off.includes(id) ? 'Encender (falla simulada)' : 'Apagar (falla simulada)'}</title><circle cx={x} cy={y} r={r} fill={fallas.off.includes(id) ? '#B3321F' : '#fff'} stroke="#252923" strokeWidth={1} /><text x={x} y={y + r * 0.4} textAnchor="middle" fontSize={r * 1.3} fill={fallas.off.includes(id) ? '#fff' : '#252923'} pointerEvents="none">⏻</text></g>
   return <div className="pad" style={{ maxWidth: 1200 }}><h1>Topología lógica</h1><PanelPing />
     <p className="note">Haz clic en cualquier parte de un equipo o enlace para seleccionarlo y abrir el inspector; pulsa un bloque de VLAN (▸) para ver sus equipos finales conectados. ⏻ apaga o enciende un equipo (falla simulada).</p>
-    <div style={{ overflowX: 'auto' }}><svg width={ancho} height={alto} style={{ background: '#FAF9F6', borderRadius: 8, display: 'block' }}>
+    <div ref={caja} style={{ overflowX: 'auto' }}><svg width={ancho} height={alto} style={{ background: '#FAF9F6', borderRadius: 8, display: 'block' }}>
       {ups.map(c => { const a = pos[c.origen], z = pos[c.destino]; if (!a || !z) return null; const cut = fallas.cut.includes(c.id), s = sel === c.id, h = hv === c.id, on = hl.has(c.id)
-        return <g key={c.id} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+        return <g key={c.id} data-sel={s ? '1' : undefined} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+          {s && <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke="#C46B49" strokeOpacity={0.3} strokeWidth={12} pointerEvents="none" />}
           <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke="transparent" strokeWidth={16} />
           <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke={cut ? '#B3321F' : on ? '#1F6FB2' : '#C46B49'} strokeWidth={s || on || h ? 4 : 2} strokeDasharray={cut ? '6 4' : undefined} pointerEvents="none" />
           <text x={(a.x + z.x) / 2 + 84} y={(a.y + z.y + 44) / 2} fontSize={10} fill="#6b665c" pointerEvents="none">{c.medio} · p{c.pOrigen ?? '?'}→p{c.pDestino ?? '?'}{cut ? ' · desconectado' : ''}</text></g> })}
@@ -44,15 +50,17 @@ export function Topologia() {
         const col = (v: number) => VC[gs.findIndex(g => g[0] === v) % 6]
         return <g key={d.id}>
           {ab.map(({ d: e, c }, i) => { const ex = gx + (i % PER) * 100 + 4, ey = q.y + 124 + Math.floor(i / PER) * 38, cut = fallas.cut.includes(c.id)
-            return <g key={'l' + c.id} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+            return <g key={'l' + c.id} data-sel={sel === c.id ? '1' : undefined} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
               <line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke="transparent" strokeWidth={10} /><line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke={cut ? '#B3321F' : hv === c.id || sel === c.id ? '#1F6FB2' : '#B5714B'} strokeWidth={hv === c.id || sel === c.id ? 2.5 : 1} strokeDasharray={cut ? '5 3' : undefined} opacity={0.8} pointerEvents="none" /></g> })}
-          <g onClick={() => elegir(d.id)} onPointerEnter={() => setHv(d.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+          <g data-sel={sel === d.id ? '1' : undefined} onClick={() => elegir(d.id)} onPointerEnter={() => setHv(d.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+            {sel === d.id && <rect x={q.x - 5} y={q.y - 5} width={170} height={54} rx={9} fill="#C46B4922" stroke="#C46B49" strokeWidth={3} pointerEvents="none" />}
             <rect x={q.x} y={q.y} width={160} height={44} rx={6} fill={m.categoria === 'switch' ? '#E6D7C8' : '#252923'} stroke={marca(d.id) ? '#1F6FB2' : fin ? '#B3321F' : '#252923'} strokeWidth={marca(d.id) || hv === d.id || sel === d.id ? 3 : 1} strokeDasharray={fin ? '5 3' : undefined} />
             <text x={q.x + 80} y={q.y + 19} textAnchor="middle" fontSize={12} fill={sw ? '#252923' : '#F5F2EB'} pointerEvents="none">{d.id}{fin ? ' · sin enlace' : ''}{marca(d.id) ? ' · ' + marca(d.id) : ''}</text><text x={q.x + 80} y={q.y + 35} textAnchor="middle" fontSize={10} fill={sw ? '#252923' : '#F5F2EB'} pointerEvents="none">{m.categoria === 'router' ? m.modelo : m.categoria === 'firewall' ? 'firewall' : `${puertosUsados(p, d.id)}/${m.puertos} puertos`}</text></g>
           <Poder id={d.id} x={q.x + 150} y={q.y + 10} r={7} />
           {gs.map(([v, l], k) => { const abierto = !!exp[d.id + '|' + v]; return <g key={v} onClick={() => setExp(x => ({ ...x, [d.id + '|' + v]: !abierto }))} style={{ cursor: 'pointer' }}><line x1={q.x + 80} y1={q.y + 44} x2={q.x - 40 + k * 90 + 40} y2={q.y + 75} stroke={VC[k % 6]} pointerEvents="none" /><rect x={q.x - 40 + k * 90} y={q.y + 75} width={80} height={36} rx={6} fill={VC[k % 6]} stroke={abierto ? '#252923' : 'none'} strokeWidth={2} /><text x={q.x + k * 90} y={q.y + 91} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{abierto ? '▾' : '▸'} VLAN {v}</text><text x={q.x + k * 90} y={q.y + 104} textAnchor="middle" fontSize={9} fill="#fff" pointerEvents="none">{l.length} equipo{l.length === 1 ? '' : 's'}</text></g> })}
           {ab.map(({ d: e, v }, i) => { const ex = gx + (i % PER) * 100 + 4, ey = q.y + 124 + Math.floor(i / PER) * 38, mal = sim.estado[e.id] && sim.estado[e.id] !== 'ok', mk = marca(e.id)
-            return <g key={e.id} onClick={() => elegir(e.id)} onPointerEnter={() => setHv(e.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+            return <g key={e.id} data-sel={sel === e.id ? '1' : undefined} onClick={() => elegir(e.id)} onPointerEnter={() => setHv(e.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+              {sel === e.id && <rect x={ex - 4} y={ey - 4} width={100} height={38} rx={8} fill="#C46B4933" stroke="#C46B49" strokeWidth={3} pointerEvents="none" />}
               <rect x={ex} y={ey} width={92} height={30} rx={5} fill={col(v)} stroke={mk ? '#1F6FB2' : mal ? '#B3321F' : '#252923'} strokeWidth={mk || hv === e.id || sel === e.id ? 3 : mal ? 2 : 0.6} strokeDasharray={mal && !mk ? '4 3' : undefined} />
               <text x={ex + 46} y={ey + 13} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{e.id}{mk ? ' · ' + mk[0] : ''}</text><text x={ex + 46} y={ey + 25} textAnchor="middle" fontSize={8} fill="#fff" pointerEvents="none">{e.ip ?? 'sin IP'}{mal ? ' ✕' : ''}</text>
               <Poder id={e.id} x={ex + 86} y={ey + 6} r={6} /></g> })}

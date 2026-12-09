@@ -2,6 +2,8 @@ import { alcanzaRouter, esEnlaceInfra, esInfraRack } from './enlaces'
 import type { Hallazgo, Proyecto, Estado } from './types'
 import { modelo } from './catalog'
 import { problemasIP } from './direccionamiento'
+import { problemasWifi } from './wifi'
+import { SIN_FALLAS, type Fallas } from './simulacion'
 import { problemasPuertos } from './puertos'
 import { esCobre, largoPermanente, largoCanal, LIM_PERMANENTE_M, LIM_CANAL_M, metricasRack, conflictosU, cargaUPS, autonomiaUPS, poeDemandaSwitch, puertosUsados, presupuesto, vlans } from './calc'
 
@@ -10,7 +12,7 @@ const h = (x: Partial<Hallazgo> & Pick<Hallazgo, 'codigo' | 'elemento' | 'criter
 const est = (ok: boolean): Estado => (ok ? 'cumple' : 'no_cumple')
 
 /** Motor de reglas. Referencias: límites convencionales de cobre 90 m permanente / 100 m canal (familia TIA-568 / ISO 11801); numerales pendientes de verificar. */
-export function validar(p: Proyecto): Hallazgo[] {
+export function validar(p: Proyecto, fallas: Fallas = SIN_FALLAS): Hallazgo[] {
   const out: Hallazgo[] = []
   for (const c of p.cables.filter(c => esCobre(c) && !esEnlaceInfra(p, c))) { // los uplinks son patch cords dentro del rack: no son enlaces permanentes
     const perm = largoPermanente(c), canal = largoCanal(c)
@@ -104,6 +106,7 @@ export function validar(p: Proyecto): Hallazgo[] {
     estado: n.ok ? 'cumple' : 'no_cumple', calculado: n.requeridos, limite: n.capacidad, unidad: 'hosts', critico: !n.ok,
     explicacion: `${n.hosts} hosts + ${(p.crecimiento * 100).toFixed(0)} % crecimiento = ${n.requeridos}; subred ${n.subred} admite ${n.capacidad} equipos (se reservan red, broadcast y gateway).`, recomendacion: 'Ampliar prefijo (p. ej. /23) o dividir la VLAN.' }))
   for (const q2 of problemasIP(p)) out.push(h({ codigo: q2.codigo, elemento: q2.elemento, criterio: q2.criterio, tipo: 'configuracion', estado: q2.estado, calculado: q2.calculado ?? null, limite: q2.limite ?? null, unidad: '', critico: false, explicacion: q2.explicacion, recomendacion: q2.recomendacion }))
+  for (const w of problemasWifi(p, fallas)) out.push(h({ codigo: `WIFI-COB-P${w.piso}`, elemento: w.id, criterio: 'Cobertura WiFi aceptable estimada ≥ objetivo (estimación, no estudio RF)', tipo: 'diseno', estado: !w.requiere ? 'na' : w.ok ? 'cumple' : 'advertencia', calculado: +w.pct.toFixed(1), limite: w.objetivo, unidad: '%', critico: false, explicacion: w.explicacion, recomendacion: !w.requiere ? 'Sin acción; marcar el piso como que requiere WiFi si se usarán equipos inalámbricos.' : w.ok ? 'Confirmar con un estudio de campo profesional.' : 'Agregar o reubicar AP, revisar el material de los muros o los parámetros WiFi.' }))
   const pr = presupuesto(p)
   out.push(h({ codigo: 'BUDGET', elemento: 'Proyecto', criterio: 'Presupuesto ≤ presupuesto del cliente (con IVA)', tipo: 'cliente', estado: p.presupuestoClienteCLP <= 0 ? 'pendiente' : pr.diferencia >= 0 ? 'cumple' : 'advertencia', calculado: pr.total, limite: p.presupuestoClienteCLP, unidad: 'CLP', explicacion: `Diferencia ${pr.diferencia.toLocaleString('es-CL')} CLP.`, recomendacion: 'Escenario económico o reducir alcance.' }))
   out.push(h({ codigo: 'TIA607', elemento: 'Racks', criterio: 'Puesta a tierra / equipotencialidad (TIA-607, normativa SEC)', tipo: 'normativo', estado: 'pendiente', explicacion: 'No verificable sin inspección o medición en sitio.', recomendacion: 'Verificar en terreno con profesional autorizado.' }))

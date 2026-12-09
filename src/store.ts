@@ -5,7 +5,10 @@ import { redimensionar as redimE, ajustarAlContenido, proyectoBlanco } from './e
 import { agregarMuro, agregarAbertura, agregarAmbiente, renombrarAmbiente } from './engine/planta'
 import { moverRack as moverRackE, agregarFinal, agregarRack, moverFinal, quitarElemento, quitarCable as quitarCableE, editarCable as editarCableE, editarPoe as editarPoeE, type TipoFinal } from './engine/edicion'
 import { modelo } from './engine/catalog'
-import { plantaDe } from './engine/planta'
+import { plantaDe, editarMuro as editarMuroE, type CambioMuro } from './engine/planta'
+import { cambiarAlturaPiso as cambiarAlturaE } from './engine/alturas'
+import { editarParams as editarParamsE, setMaterial as setMaterialE, type Banda, type Material } from './engine/wifi'
+import type { ParamsWifiEdit } from './engine/types'
 import { tramoEnPiso } from './engine/vistaPiso'
 import { asignarPuertoDestino } from './engine/puertos'
 import { editarDireccion as editarDirE, editarRed as editarRedE } from './engine/direccionamiento'
@@ -39,6 +42,12 @@ interface S {
   capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
   past: Proyecto[]; future: Proyecto[]; undo: () => void; redo: () => void; moverRack: (id: string, x: number, z: number) => void
   candidatos: { x: number; y: number; ids: string[] } | null; setCandidatos: (c: { x: number; y: number; ids: string[] } | null) => void
+  wifiUI: { banda: Banda; vol: 'mapa' | 'volumen' | 'ambos'; opVol: number; plegado: boolean; consulta: boolean; punto: { piso: number; x: number; z: number } | null }; setWifiUI: (c: Partial<S['wifiUI']>) => void
+  editarWifi: (c: ParamsWifiEdit) => void; setMaterialMuro: (id: string, m?: Material) => void
+  editarMuro: (id: string, c: CambioMuro) => string | null; cambiarAltura: (piso: number, alto: number, losa: number) => string | null // devuelven el motivo del rechazo o null
+  inspUI: { cerrado: boolean; ancho: number }; setInspUI: (c: Partial<S['inspUI']>) => void
+  secs: Record<string, boolean>; toggleSec: (k: string, abierta: boolean) => void
+  aviso: { n: number; t: string; k: 'ok' | 'warn' } | null; avisar: (t: string, k?: 'ok' | 'warn') => void
   hover: string | null; setHover: (id: string | null) => void // elemento bajo el cursor (resaltado en 2D/3D)
   ping: { o: string; d: string; pick: '' | 'o' | 'd'; sent: string | null }; setPing: (c: Partial<S['ping']>) => void
   fallas: Fallas; toggleOff: (id: string) => void; toggleCut: (id: string) => void; setApagon: (v: boolean) => void; limpiarFallas: () => void
@@ -47,13 +56,24 @@ interface S {
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
 const ini = qs.get('esc') ? null : cargarLocal()
 const escQ = (qs.get('esc') === 'fallas' ? 'fallas' : 'ok') as Escenario
+/** Tras deshacer/rehacer, un equipo, rack, cable o puerto seleccionado que ya no existe se deselecciona (evita un inspector de un elemento inexistente). */
+function selValida(nuevo: Proyecto, sel: string | null): string | null {
+  if (!sel) return sel
+  const id = sel.match(/^(.*)-p\d+$/)?.[1] ?? sel, esDeInventario = (q: Proyecto) => q.dispositivos.some(d => d.id === id) || q.racks.some(r => r.id === id) || q.cables.some(c => c.id === id)
+  return esDeInventario(nuevo) || !esDeInventario(useStore.getState().p) ? sel : null
+}
+function ini_plegado() { try { return localStorage.getItem('nexora.wifi.plegado') === '1' } catch { return false } } // estado plegado del panel WiFi (solo preferencia de interfaz)
+function ini_ui() { try { const u = JSON.parse(localStorage.getItem('nexora.insp') ?? 'null'); if (u && typeof u.ancho === 'number') return { cerrado: !!u.cerrado, ancho: Math.min(640, Math.max(260, u.ancho)) } } catch {} return { cerrado: false, ancho: 320 } }
 const hist = (s: { p: Proyecto; past: Proyecto[] }, p: Proyecto) => ({ p, past: [...s.past.slice(-49), s.p], future: [] as Proyecto[] })
 export const useStore = create<S>((set, get) => ({
   esc: (ini?.esc as Escenario) ?? escQ, p: ini?.p ?? demoProyecto(escQ), guardadoEn: ini?.guardadoEn ?? null, vista: (qs.get('vista') as Vista) ?? 'resumen', piso: 1, sel: qs.get('sel'),
   capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false }, foco: null,
   localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
   setEsc: e => set({ fallas: SIN_FALLAS, esc: e, p: demoProyecto(e), sel: null, traza: null }),
-  setVista: v => set({ vista: v, candidatos: null }),
+  setVista: v => set(s => ({ vista: v, candidatos: null, herramienta: null, ...(s.wifiUI.consulta ? { wifiUI: { ...s.wifiUI, consulta: false } } : {}), ...(s.ping.pick ? { ping: { ...s.ping, pick: '' as const } } : {}) })), // los modos de interacción no sobreviven a un cambio de vista
+  inspUI: ini_ui(), setInspUI: c => set(s => { const u = { ...s.inspUI, ...c, ancho: Math.min(640, Math.max(260, (c.ancho ?? s.inspUI.ancho))) }; try { localStorage.setItem('nexora.insp', JSON.stringify(u)) } catch {} return { inspUI: u } }),
+  secs: {}, toggleSec: (k, abierta) => set(s => ({ secs: { ...s.secs, [k]: abierta } })),
+  aviso: null, avisar: (t, k = 'ok') => set(s => ({ aviso: { n: (s.aviso?.n ?? 0) + 1, t, k } })),
   setPiso: n => set(s => { // al cambiar de planta no se conserva una selección que no pertenece al piso mostrado
     const c = s.p.cables.find(x => x.id === s.sel), d = s.p.dispositivos.find(x => x.id === s.sel), en = (k: number) => { const q = plantaDe(s.p, k); return [...q.muros, ...q.aberturas, ...q.ambientes].some(e => e.id === s.sel) }
     const fuera = (c && !tramoEnPiso(c, n)) || (d && !d.rackId && d.piso !== n) || (!c && !d && en(s.piso) && !en(n))
@@ -63,7 +83,7 @@ export const useStore = create<S>((set, get) => ({
   corregirRecorrido: id => set(s => {
     const c = s.p.cables.find(x => x.id === id); if (!c) return s
     const a = s.p.dispositivos.find(d => d.id === c.origen)!, b = s.p.dispositivos.find(d => d.id === c.destino)!
-    return hist(s, { ...s.p, cables: s.p.cables.map(x => (x.id === id ? { ...x, ruta: ruta(a, b) } : x)) })
+    return hist(s, { ...s.p, cables: s.p.cables.map(x => (x.id === id ? { ...x, ruta: ruta(a, b, s.p) } : x)) })
   }),
   // Solo se sustituye por un modelo de la misma categoría; no se corrigen en silencio los incumplimientos que resulten (los muestra la auditoría).
   cambiarModelo: (devId, modeloId) => set(s => { const d = s.p.dispositivos.find(x => x.id === devId), m = modelo(modeloId); if (!d?.modeloId || !m || m.categoria !== modelo(d.modeloId).categoria || d.modeloId === modeloId) return s
@@ -79,7 +99,7 @@ export const useStore = create<S>((set, get) => ({
   colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s
     const h = s.herramienta; if (h === 'muro' || h === 'ambiente') return s
     const r = h === 'rack' ? agregarRack(s.p, piso, x, z) : h === 'puerta' || h === 'ventana' ? agregarAbertura(s.p, piso, x, z, h) : agregarFinal(s.p, h, piso, x, z)
-    return r.id ? { ...hist(s, r.p), sel: r.id } : s }),
+    return r.id ? { ...hist(s, r.p), sel: r.id } : { aviso: { n: (s.aviso?.n ?? 0) + 1, t: h === 'puerta' || h === 'ventana' ? 'No se pudo colocar: haz clic sobre un muro.' : 'No se pudo colocar el elemento en ese punto.', k: 'warn' as const } } }),
   redimensionar: (w, d, ancla) => { const r = redimE(get().p, w, d, ancla); if (r.error) return r.error; if (r.p !== get().p) set(s => ({ ...hist(s, r.p), foco: null })); return null },
   ajustarContenido: () => { const r = ajustarAlContenido(get().p); if (r.error) return r.error; if (r.p !== get().p) set(s => ({ ...hist(s, r.p), foco: null })); return null },
   nuevoBlanco: (w, d) => { get().usarProyecto(proyectoBlanco(w, d)); set({ foco: null, nivel: 1, traza: null }) },
@@ -102,11 +122,15 @@ export const useStore = create<S>((set, get) => ({
     try { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d')!; g.fillStyle = '#F5F2EB'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); const url = o.toDataURL('image/jpeg', 0.85); set(s => ({ capturas: [...s.capturas, url].slice(-6) })); return true } catch { return false } },
   borrarCaptura: i => set(s => ({ capturas: s.capturas.filter((_, k) => k !== i) })),
   past: [], future: [],
-  undo: () => set(s => (s.past.length ? { p: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.p, ...s.future] } : s)),
-  redo: () => set(s => (s.future.length ? { p: s.future[0], future: s.future.slice(1), past: [...s.past, s.p] } : s)),
+  undo: () => set(s => (s.past.length ? { p: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.p, ...s.future], sel: selValida(s.past[s.past.length - 1], s.sel) } : s)),
+  redo: () => set(s => (s.future.length ? { p: s.future[0], future: s.future.slice(1), past: [...s.past, s.p], sel: selValida(s.future[0], s.sel) } : s)),
   moverRack: (id, x, z) => set(s => hist(s, moverRackE(s.p, id, x, z))),
   fallas: SIN_FALLAS,
   candidatos: null, setCandidatos: c => set({ candidatos: c }),
+  wifiUI: { banda: '5', vol: 'ambos', opVol: 0.4, plegado: ini_plegado(), consulta: false, punto: null }, setWifiUI: c => set(s => { if (c.plegado !== undefined) try { localStorage.setItem('nexora.wifi.plegado', c.plegado ? '1' : '0') } catch {} return { wifiUI: { ...s.wifiUI, ...c } } }),
+  editarMuro: (id, c) => { const r = editarMuroE(get().p, id, c); if (r.error) return r.error; if (r.p !== get().p) set(s => hist(s, r.p)); return null },
+  cambiarAltura: (piso, alto, losa) => { const r = cambiarAlturaE(get().p, piso, alto, losa); if (r.error) return r.error; set(s => ({ ...hist(s, r.p), foco: null })); return null },
+  editarWifi: c => set(s => hist(s, editarParamsE(s.p, c))), setMaterialMuro: (id, m) => set(s => { const q = setMaterialE(s.p, id, m); return q === s.p ? s : hist(s, q) }),
   hover: null, setHover: id => set(s => (s.hover === id ? s : { hover: id })),
   ping: { o: '', d: '', pick: '', sent: null }, setPing: c => set(s => ({ ping: { ...s.ping, ...c } })),
   toggleOff: id => set(s => ({ fallas: { ...s.fallas, off: s.fallas.off.includes(id) ? s.fallas.off.filter(x => x !== id) : [...s.fallas.off, id] } })),

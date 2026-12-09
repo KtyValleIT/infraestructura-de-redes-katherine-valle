@@ -13,7 +13,7 @@ describe('cámara de foco', () => {
   })
   it('cable del piso 2 respeta la altura y la vista explosionada', () => {
     const a = focoPara(p, 'CBL-P01-024', 0)!, b = focoPara(p, 'CBL-P01-024', 1)!
-    expect(b.tgt[1] - a.tgt[1]).toBeCloseTo(yPiso(2, 1) - yPiso(2, 0), 5)
+    expect(b.tgt[1] - a.tgt[1]).toBeCloseTo(yPiso(p, 2, 1) - yPiso(p, 2, 0), 5)
   })
   it('id inexistente → null (no inventa posición)', () => expect(focoPara(p, 'NO-EXISTE', 0)).toBeNull())
 })

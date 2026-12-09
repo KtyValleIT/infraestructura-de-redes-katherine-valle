@@ -27,9 +27,12 @@ export interface Cable {
   reservaM: number; patchM: number // reserva instalación y patch cords (extremos)
 }
 /** Geometría arquitectónica por piso (m). Los muros son siempre horizontales o verticales. */
-export interface Muro { id: string; x1: number; z1: number; x2: number; z2: number; tipo: 'exterior' | 'interior' | 'vidrio' }
+export type MaterialMuro = 'tabique' | 'madera' | 'vidrio' | 'ladrillo' | 'hormigon'
+export interface Muro { id: string; x1: number; z1: number; x2: number; z2: number; tipo: 'exterior' | 'interior' | 'vidrio'; material?: MaterialMuro; alto?: number } // material: si falta, se deduce del tipo
 export interface Abertura { id: string; muroId: string; pos: number; ancho: number; tipo: 'puerta' | 'ventana' } // pos = distancia (m) desde el inicio del muro
 export interface Ambiente { id: string; nombre: string; x: number; z: number; w: number; d: number; color: string; uso: 'general' | 'telecom' | 'recepcion' | 'reuniones' | 'ducto'; lx?: number; lz?: number }
+/** Altura interior (suelo a cielo) y espesor de la separación vertical entre plantas (losa y cielo falso), en m. */
+export interface PisoAltura { piso: number; alto: number; losa: number }
 export interface PlantaPiso { piso: number; muros: Muro[]; aberturas: Abertura[]; ambientes: Ambiente[] }
 export interface Proyecto {
   nombre: string; cliente: string; demo: boolean
@@ -37,15 +40,20 @@ export interface Proyecto {
   tarifaCLPkWh: number; presupuestoClienteCLP: number
   upsId?: string; upsDeviceId?: string
   crecimiento: number // 0.3 = 30%
+  pisos?: PisoAltura[] // alturas por piso; si falta: 2,7 m interiores + 0,3 m de losa (paso de 3 m)
   huella?: { w: number; d: number } // lienzo (m), igual para todos los pisos; si falta: 24 × 14 m
   plantas?: PlantaPiso[] // si falta, se usa la planta tipo estimada 24 × 14 m
   supuestos?: string[]; textoOriginal?: string; perfil?: string
   redes?: Red[]
+  wifi?: ParamsWifiEdit // parámetros de propagación editados por el usuario (el resto usa los valores por defecto asumidos)
   infraV?: number // 1 = enlaces de infraestructura (uplinks) explícitos en `cables`; sin la marca se migran una sola vez al cargar
   requisitos?: Requisitos // lo que el cliente declaró y el generador dimensionó (para validar)
 }
 /** Red IPv4 de una VLAN (fuente de verdad del direccionamiento). Si el proyecto no la guarda se deriva de sus equipos. */
 export interface Red { vlan: number; red: string; prefijo: number; gateway: string; nombre?: string }
+/** Parámetros WiFi editables; todo es opcional para mantener compatibilidad con proyectos guardados. Valores por defecto en engine/wifi.ts (estimaciones). */
+export type BandaWifi = '2.4' | '5'
+export interface ParamsWifiEdit { txDbm?: Partial<Record<BandaWifi, number>>; exponente?: number; atenuacion?: Partial<Record<MaterialMuro, Partial<Record<BandaWifi, number>>>>; umbrales?: { fuerte?: number; aceptable?: number; debil?: number }; objetivoPct?: number; soporta5?: boolean; requiere?: Record<string, boolean>; entrepiso?: { material?: MaterialMuro; db?: { '2.4'?: number; '5'?: number } } }
 export interface Requisitos { servidores?: number; puntosRed?: number; habitaciones?: number; vlans?: number; autonomiaMin?: number; firewall?: boolean; redundancia?: boolean }
 export type Estado = 'cumple' | 'advertencia' | 'no_cumple' | 'pendiente' | 'na'
 export type Tipo = 'normativo' | 'fabricante' | 'configuracion' | 'cliente' | 'diseno' | 'conectividad'

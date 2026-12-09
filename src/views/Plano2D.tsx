@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Barra, Grupo, Seg, Tgl, Desliz, BotonEditar, Lienzo, PanelHerramientas, NOMBRE_HERR } from './Controles'
+import { altoInterior } from '../engine/alturas'
 import { Cable, Wifi, Tag, ZoomIn, ZoomOut, Maximize } from 'lucide-react'
 import Arquitectura2D from './Arquitectura2D'
 import { plantaDe, huellaDe } from '../engine/planta'
 import { useStore } from '../store'
+import { mapaWifi, paramsDe } from '../engine/wifi'
+import { mapaCanvas } from './mapaWifi'
+import { PanelWifi } from './PanelWifi'
 import { tramoEnPiso, distanciaTramo } from '../engine/vistaPiso'
 import { validar } from '../engine/validate'
 import { modelo } from '../engine/catalog'
@@ -19,13 +23,16 @@ const tipoDe = (d: Dispositivo): TipoIcono => {
   if (d.modeloId) { const c = modelo(d.modeloId).categoria; return (['router', 'switch', 'ap', 'ups', 'patch', 'firewall'].includes(c) ? c : 'switch') as TipoIcono }
   return d.id.includes('-CAM') ? 'camara' : d.id.includes('-TEL') ? 'telefono' : d.id.includes('-IMP') ? 'impresora' : 'pc'
 }
-export default function Plano2D() {
+export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo: incrustado en el informe (sin adaptarse al espacio disponible)
   const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, colocar, trazar, moverFinal, moverRack, editar } = useStore()
   const [trazo, setTrazo] = useState<{ x: number; z: number } | null>(null), [hover, setHover] = useState<{ x: number; z: number } | null>(null), hv = useStore(s => s.hover), setHv = useStore(s => s.setHover), setCandidatos = useStore(s => s.setCandidatos)
   const { w: W, d: D } = huellaDe(p), S = Math.max(14, Math.min(60, 820 / W, 470 / D)) // px por metro: el lienzo siempre cabe
   const f = Math.min(1.5, Math.max(0.45, S / 34)) // los símbolos escalan con el lienzo
   const fm = (v: number) => v.toFixed(1).replace('.', ',')
   const svgRef = useRef<SVGSVGElement>(null)
+  const caja = useRef<HTMLDivElement>(null), [cs, setCs] = useState({ w: 0, h: 0 }) // espacio disponible para el lienzo; se actualiza al plegar/ensanchar paneles
+  useLayoutEffect(() => { const el = caja.current; if (!el || fijo) return
+    const ro = new ResizeObserver(([e]) => { const r = e.contentRect; setCs(c => (Math.abs(c.w - r.width) < 1 && Math.abs(c.h - r.height) < 1 ? c : { w: r.width, h: r.height })) }); ro.observe(el); return () => ro.disconnect() }, [fijo])
   const [vz, setVz] = useState({ k: 1, x: 0, y: 0 }) // zoom y desplazamiento de la vista
   const pan = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null), panMovido = useRef(false)
   const [drag, setDrag] = useState<{ id: string; rack: boolean; x: number; z: number; mov: boolean } | null>(null)
@@ -35,6 +42,7 @@ export default function Plano2D() {
   const devs = p.dispositivos.filter(d => d.piso === piso)
   const fin = devs.filter(d => !d.rackId)
   const racksPiso = p.racks.filter(r => r.piso === piso)
+  const rackSel = p.dispositivos.find(d => d.id === (sel?.match(/^(.*)-p\d+$/)?.[1] ?? sel))?.rackId // el equipo o puerto seleccionado está dentro de este rack: se resalta el rack en el plano
   const chipsDe = (rackId: string) => Object.values(p.dispositivos.filter(d => d.rackId === rackId && d.modeloId && modelo(d.modeloId).categoria !== 'organizador')
     .reduce((a, d) => { const t = tipoDe(d); (a[t] ??= { t, n: 0, id: d.id }).n++; return a }, {} as Record<string, { t: TipoIcono; n: number; id: string }>))
   const pos = (id: string, x: number, z: number) => (drag?.id === id && drag.mov ? { x: drag.x, z: drag.z } : { x, z })
@@ -68,13 +76,18 @@ export default function Plano2D() {
   const elegirCable = (e: React.MouseEvent, id: string) => { e.stopPropagation(); const q = aM(e), tol = 11 / (vz.k * S)
     const ids = tramos.filter(t => t.c.id === id || distanciaTramo(t.pts, q.x, q.z) <= tol).map(t => t.c.id)
     if (ids.length <= 1) { setCandidatos(null); select(id) } else setCandidatos({ x: e.clientX, y: e.clientY, ids }) }
+  const wifiUI = useStore(s => s.wifiUI), setWifiUI = useStore(s => s.setWifiUI), fallasW = useStore(s => s.fallas), tick = useStore(s => s.p)
+  const mapaUrl = useMemo(() => { if (!capas.wifi) return ''; const m = mapaWifi(tick, fallasW, piso, wifiUI.banda); return mapaCanvas(m, paramsDe(tick).umbrales, wifiOp).toDataURL() }, [capas.wifi, tick, fallasW, piso, wifiUI.banda, wifiOp])
+  const consultar = (e: React.MouseEvent) => { if (!wifiUI.consulta) return; e.stopPropagation(); const m = aM(e); if (m.x < 0 || m.z < 0 || m.x > W || m.z > D) return; setWifiUI({ punto: { piso, x: m.x, z: m.z }, consulta: false }) }
   const caso = (id: string) => sim.estado[id] && sim.estado[id] !== 'ok'
   const usados = new Set(p.dispositivos.map(tipoDe))
   const leyenda: TipoIcono[] = (['router', 'switch', 'ap', 'camara', 'pc', 'telefono', 'impresora', 'ups', 'rack'] as TipoIcono[]).filter(t => t === 'rack' || usados.has(t))
   const VW = Math.max(W * S + 130, 560), VH = D * S + 205
   dim.current = { VW, VH }
+  const soloHerr = (editar && !!herramienta) || wifiUI.consulta // con una herramienta activa los cables no interceptan clics: se prioriza colocar/dibujar/medir
 
-  return <div style={{ padding: 20, position: 'relative' }}>
+  const esc = !fijo && cs.w > 0 && cs.h > 0 ? Math.min(cs.w / VW, cs.h / VH) : 0 // escala del lienzo: cabe entero en el espacio libre, sin tope
+  return <div style={fijo ? { padding: 20, position: 'relative' } : { padding: 20, position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box' }}>
     <div className="ctrl" style={{ position: 'static', marginBottom: 12 }}>
       <Barra>
         <Grupo t="Piso"><Seg items={pisos.map(n => ({ k: n, t: `Piso ${n}` }))} activo={k => k === piso} onPick={setPiso} /></Grupo>
@@ -89,9 +102,11 @@ export default function Plano2D() {
             <Grupo t="Edición"><BotonEditar /></Grupo>
       </Barra>
     </div>
-    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+    {capas.wifi && <PanelWifi />}
+    <div style={fijo ? { display: 'flex', gap: 12, alignItems: 'flex-start' } : { display: 'flex', gap: 12, alignItems: 'stretch', flex: '1 1 0', minHeight: 380 }}>
     <PanelHerramientas arquitectura pista={herramienta === 'muro' || herramienta === 'ambiente' ? (trazo ? 'Clic para fijar el punto final.' : 'Clic para fijar el punto inicial.') : herramienta === 'puerta' || herramienta === 'ventana' ? 'Clic sobre un muro.' : undefined} />
-    <svg ref={svgRef} onPointerDown={alPresionar} onPointerMove={mueve} onPointerUp={suelta} onClick={clicPlano} viewBox={`${vz.x} ${vz.y} ${VW / vz.k} ${VH / vz.k}`} width="100%" style={{ flex: 1, minWidth: 0, background: '#F5F2EB', touchAction: 'none', cursor: pan.current ? 'grabbing' : herramienta ? 'crosshair' : 'grab', borderRadius: 8, maxWidth: VW * 1.4 }}>
+    <div ref={caja} style={fijo ? { display: 'contents' } : { flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', overflow: 'hidden' }}>
+    <svg ref={svgRef} onPointerDown={alPresionar} onPointerMove={mueve} onPointerUp={suelta} onClickCapture={consultar} onClick={clicPlano} viewBox={`${vz.x} ${vz.y} ${VW / vz.k} ${VH / vz.k}`} width={esc ? VW * esc : '100%'} height={esc ? VH * esc : undefined} style={{ flex: esc ? 'none' : 1, minWidth: 0, background: '#F5F2EB', touchAction: 'none', cursor: pan.current ? 'grabbing' : herramienta ? 'crosshair' : 'grab', borderRadius: 8, maxWidth: esc ? undefined : VW * 1.4 }}>
       <defs>
         <pattern id="rejilla" width={S} height={S} patternUnits="userSpaceOnUse"><path d={`M${S} 0H0V${S}`} fill="none" stroke="#E8E0D0" strokeWidth={0.7} /></pattern>
         <radialGradient id="wifi"><stop offset="0%" stopColor="#0E9F45" stopOpacity={0.62} /><stop offset="100%" stopColor="#0E9F45" stopOpacity={0.14} /></radialGradient>
@@ -108,17 +123,18 @@ export default function Plano2D() {
           <line x1={-18} y1={0} x2={-18} y2={D * S} /><line x1={-23} y1={0} x2={-13} y2={0} /><line x1={-23} y1={D * S} x2={-13} y2={D * S} />
           <text transform={`translate(-24,${D * S / 2 + 16}) rotate(-90)`} stroke="none">{fm(D)} m</text>
         </g>
-        <Arquitectura2D pl={plantaDe(p, piso)} S={S} f={f} editar={editar} sel={sel} onSelect={select} herr={!!herramienta} />
+        <Arquitectura2D pl={plantaDe(p, piso)} S={S} f={f} editar={editar} sel={sel} onSelect={select} herr={!!herramienta || wifiUI.consulta} alto={altoInterior(p, piso)} />
         {trazo && hover && herramienta === 'muro' && (() => { const h = Math.abs(hover.x - trazo.x) >= Math.abs(hover.z - trazo.z); return <line x1={trazo.x * S} y1={trazo.z * S} x2={(h ? hover.x : trazo.x) * S} y2={(h ? trazo.z : hover.z) * S} stroke="#C46B49" strokeWidth={5} strokeDasharray="8 5" pointerEvents="none" /> })()}
         {trazo && hover && herramienta === 'ambiente' && <rect x={Math.min(trazo.x, hover.x) * S} y={Math.min(trazo.z, hover.z) * S} width={Math.abs(hover.x - trazo.x) * S} height={Math.abs(hover.z - trazo.z) * S} fill="#C46B4922" stroke="#C46B49" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
         {/* cobertura WiFi */}
-        {capas.wifi && fin.filter(d => tipoDe(d) === 'ap').map(d => [8.25, 5.5, 3.3].map((r, i) => <circle key={d.id + i} cx={pos(d.id, d.x, d.z).x * S} cy={pos(d.id, d.x, d.z).z * S} r={r * S} fill="url(#wifi)" stroke="#0A6B2E" strokeWidth={i === 0 ? 1.4 : 0.8} strokeOpacity={Math.min(1, 0.7 * wifiOp)} opacity={Math.min(1, (0.55 + i * 0.1) * wifiOp)} pointerEvents="none" />))}
+        {capas.wifi && mapaUrl && <image href={mapaUrl} x={0} y={0} width={W * S} height={D * S} preserveAspectRatio="none" opacity={0.85} pointerEvents="none" />}
+        {wifiUI.consulta && wifiUI.punto && wifiUI.punto.piso === piso && <g pointerEvents="none"><circle cx={wifiUI.punto.x * S} cy={wifiUI.punto.z * S} r={7} fill="none" stroke="#252923" strokeWidth={2} /><circle cx={wifiUI.punto.x * S} cy={wifiUI.punto.z * S} r={2} fill="#252923" /></g>}
         {/* conos de cámaras */}
         {fin.filter(d => tipoDe(d) === 'camara').map(d => <polygon key={d.id} points={`${d.x * S},${d.z * S} ${(d.x - 1.4) * S},${(d.z - 2.8) * S} ${(d.x + 1.4) * S},${(d.z - 2.8) * S}`} fill="#C46B49" opacity={0.1} pointerEvents="none" />)}
         {/* cables */}
         {capas.cables && tramos.map(({ c, pts: tp }) => {
           const pts = tp.map(q => `${q[0] * S},${q[2] * S}`).join(' '), malo = bad.has(c.id), hot = sel === c.id
-          return <g key={c.id} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)}><polyline points={pts} fill="none" stroke="transparent" strokeWidth={22 / vz.k} strokeLinejoin="round" data-obj onClick={e => elegirCable(e, c.id)} style={{ cursor: 'pointer' }} />{(hot || hv === c.id) && <polyline points={pts} fill="none" stroke="#C46B49" strokeOpacity={0.35} strokeWidth={9} strokeLinejoin="round" pointerEvents="none" />}<polyline points={pts} fill="none" stroke={malo ? '#B3321F' : COLOR[c.medio]} strokeWidth={hot || hv === c.id ? 4 : malo ? 3 : 1.2} strokeOpacity={malo || hot || hv === c.id ? 1 : 0.7} strokeLinejoin="round" pointerEvents="none" />
+          return <g key={c.id} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)}><polyline points={pts} fill="none" stroke="transparent" strokeWidth={22 / vz.k} strokeLinejoin="round" data-obj onClick={e => elegirCable(e, c.id)} style={{ cursor: 'pointer' }} pointerEvents={soloHerr ? 'none' : undefined} />{(hot || hv === c.id) && <polyline points={pts} fill="none" stroke="#C46B49" strokeOpacity={0.35} strokeWidth={9} strokeLinejoin="round" pointerEvents="none" />}<polyline points={pts} fill="none" stroke={malo ? '#B3321F' : COLOR[c.medio]} strokeWidth={hot || hv === c.id ? 4 : malo ? 3 : 1.2} strokeOpacity={malo || hot || hv === c.id ? 1 : 0.7} strokeLinejoin="round" pointerEvents="none" />
             {(hot || malo) && <text pointerEvents="none" x={tp[Math.max(0, tp.length - 3)][0] * S + (tp[Math.max(0, tp.length - 3)][0] > 18 ? -6 : 6)} y={tp[Math.max(0, tp.length - 3)][2] * S - 6} textAnchor={tp[Math.max(0, tp.length - 3)][0] > 18 ? 'end' : 'start'} fontSize={10 * Math.max(0.6, f)} fontWeight={700} fill={malo ? '#B3321F' : GRAF} stroke="#FBF9F4" strokeWidth={3} paintOrder="stroke">{c.id} · {largoPermanente(c).toFixed(1)} m</text>}</g>
         })}
         {/* equipos finales */}
@@ -138,7 +154,7 @@ export default function Plano2D() {
         {/* rack y equipos instalados */}
         {racksPiso.map(rack => { const q = pos(rack.id, rack.x, rack.z); return <g key={rack.id}>
           <g data-obj onPointerDown={e => iniciaArrastre(e, rack.id, true, rack.x, rack.z)} onClick={() => select(rack.id)} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
-            {sel === rack.id && <rect x={q.x * S - 23 * f} y={q.z * S - 28 * f} width={46 * f} height={56 * f} rx={6} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
+            {(sel === rack.id || rackSel === rack.id) && <rect x={q.x * S - 23 * f} y={q.z * S - 28 * f} width={46 * f} height={56 * f} rx={6} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
             {al[rack.id] && <rect x={q.x * S - 26 * f} y={q.z * S - 31 * f} width={52 * f} height={62 * f} rx={8} fill="none" stroke={al[rack.id].e === 'no_cumple' ? '#B3321F' : '#C98A12'} strokeWidth={2} strokeDasharray="4 3" />}
             <Icono tipo="rack" x={q.x * S} y={q.z * S} size={50 * f} titulo={`${rack.id} · ${rack.uTotal} U`} />
             <text x={q.x * S} y={q.z * S + 40 * f} textAnchor="middle" fontSize={9.5 * Math.max(0.6, f)} fontWeight={700} fill={GRAF}>{rack.id}</text>
@@ -152,7 +168,7 @@ export default function Plano2D() {
         <g transform={`translate(0,${D * S + 24})`} fontSize={9.5} fill={GRAF}>
           {[0, 1, 2, 3, 4].map(i => <rect key={i} x={i * S} y={0} width={S} height={6} fill={i % 2 ? '#fff' : GRAF} stroke={GRAF} strokeWidth={0.8} />)}
           <text x={0} y={19}>0</text><text x={2.5 * S - 6} y={19}>2,5</text><text x={5 * S - 8} y={19}>5 m</text>
-          <text x={6.4 * S} y={8} fill="#6b665c">Escala gráfica · cobertura WiFi = estimación radial idealizada</text>
+          <text x={6.4 * S} y={8} fill="#6b665c">Escala gráfica · cobertura WiFi = estimación por distancia y obstáculos</text>
         </g>
         {/* leyenda */}
         <g transform={`translate(0,${D * S + 62})`}>
@@ -165,7 +181,7 @@ export default function Plano2D() {
         </g>
       </g>
     </svg>
-    </div>
+    </div></div>
     <p className="note">Plano esquemático paramétrico{p.demo ? " (datos de demostración)" : ""}. Símbolos propios de NEXORA, no son marcas ni símbolos registrados de fabricantes. {p.huella ? "Medidas ingresadas por el usuario, no levantadas en terreno: no válidas para cumplimiento dimensional definitivo." : "Medidas no calibradas con plano real: no válidas para cumplimiento dimensional definitivo."} Colores de cables = convención gráfica del programa.</p>
   </div>
 }

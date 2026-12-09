@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { useStore } from '../store'
+import { nombreDe } from './nombres'
 import { validar, resumen } from '../engine/validate'
 import { presupuesto, metricasRack, cargaUPS, kwhMes, costoEnergiaMes, largoPermanente, largoCanal } from '../engine/calc'
 import { modelo, CATALOGO } from '../engine/catalog'
@@ -8,7 +10,7 @@ const ETQ: Record<Estado, string> = { cumple: '✓ Cumple', advertencia: '▲ Ad
 export const Pill = ({ e }: { e: Estado }) => <span className={'pill s-' + e}>{ETQ[e]}</span>
 
 export function Resumen() {
-  const { p, esc, setEsc, setVista } = useStore(); const hs = validar(p), r = resumen(hs), b = presupuesto(p)
+  const { p, esc, setEsc, setVista, fallas } = useStore(); const hs = validar(p, fallas), r = resumen(hs), b = presupuesto(p)
   const m = metricasRack(p, p.racks[0]), u = cargaUPS(p)
   return <div className="pad">
     <div className="tag">{p.demo ? 'DEMOSTRACIÓN · datos ficticios' : 'Proyecto'}</div>
@@ -27,23 +29,42 @@ export function Resumen() {
     <p className="note">Herramienta de apoyo al diseño y auditoría preliminar. No constituye certificación ANSI/TIA, ISO, IEEE ni SEC.</p>
   </div>
 }
-const CLASE: Record<string, string> = { normativo: 'Incumplimiento normativo', fabricante: 'Incompatibilidad técnica', conectividad: 'Pérdida de conectividad', cliente: 'Requisito del cliente', configuracion: 'Configuración', diseno: 'Criterio de diseño' }
+const CLASE: Record<string, string> = { normativo: 'Criterio normativo', fabricante: 'Compatibilidad técnica', conectividad: 'Conectividad', cliente: 'Requisito del cliente', configuracion: 'Configuración', diseno: 'Criterio de diseño' }
+const FILTROS: [Estado | 'todos', string][] = [['todos', 'Todos'], ['no_cumple', 'Incumplimientos'], ['advertencia', 'Advertencias'], ['pendiente', 'Pendientes'], ['cumple', 'Cumplen'], ['na', 'No aplican']]
 export function Auditoria() {
-  const { p, localizar, setVista, corregirRecorrido, setNivel, select } = useStore(); const hs = validar(p), r = resumen(hs)
+  const { p, localizar, setVista, corregirRecorrido, setNivel, select, setPiso, fallas } = useStore(); const hs = validar(p, fallas), r = resumen(hs)
+  const [est, setEst] = useState<Estado | 'todos'>('todos'), [cls, setCls] = useState('todas'), [q, setQ] = useState('')
+  const mp = q.toLowerCase().match(/piso\s*(\d+)/), pq = { piso: mp ? +mp[1] : null, texto: q.toLowerCase().replace(/piso\s*\d+/, '').trim() } // «piso N» filtra por piso exacto
   const orden = { no_cumple: 0, advertencia: 1, pendiente: 2, cumple: 3, na: 4 } as const
+  const nf = fallas.off.length + fallas.cut.length + (fallas.apagon ? 1 : 0)
+  const pisoDe = (id: string) => /^WIFI-P\d+$/.test(id) ? +id.slice(6) : p.dispositivos.find(d => d.id === id)?.piso ?? p.racks.find(x => x.id === id)?.piso ?? (() => { const c = p.cables.find(x => x.id === id); return c ? p.dispositivos.find(d => d.id === c.origen)?.piso : undefined })()
+  /** Los hallazgos de conectividad y de cobertura WiFi reflejan el estado operativo simulado cuando hay fallas activas; el resto es diseño. */
+  const operativo = (h: { tipo: string; codigo: string }) => nf > 0 && (h.tipo === 'conectividad' || h.codigo.startsWith('WIFI-COB'))
+  const texto = (h: (typeof hs)[0]) => `${h.codigo} ${h.elemento} ${nombreDe(p, h.elemento)} piso ${pisoDe(h.elemento) ?? ''} ${h.criterio}`.toLowerCase()
+  const vis = [...hs].filter(h => (est === 'todos' || h.estado === est) && (cls === 'todas' || h.tipo === cls) && (!pq.texto || pq.texto.split(/\s+/).every(t => texto(h).includes(t))) && (pq.piso === null || pisoDe(h.elemento) === pq.piso)).sort((a, b) => orden[a.estado] - orden[b.estado])
+  const existe = (id: string) => /^WIFI-P\d+$/.test(id) || !!(p.dispositivos.some(d => d.id === id) || p.racks.some(x => x.id === id) || p.cables.some(c => c.id === id))
+  const ir = (id: string) => { const pi = pisoDe(id); if (pi) setPiso(pi); if (/^WIFI-P\d+$/.test(id)) { if (!useStore.getState().capas.wifi) useStore.getState().capa('wifi'); select(null); setVista('plano'); return } if (!localizar(id)) { select(id); setVista('3d'); setNivel(1) } }
+  const cuenta = (e: Estado | 'todos') => (e === 'todos' ? hs.length : hs.filter(h => h.estado === e).length)
   return <div className="pad" style={{ maxWidth: 1300 }}>
     <h1>Auditoría normativa</h1>
     <div className="kpis"><div><b>{r.total}</b><span>Criterios</span></div><div><b>{r.cumple}</b><span>Cumplen</span></div><div><b>{r.no}</b><span>No cumplen</span></div><div><b>{r.adv}</b><span>Advertencias</span></div><div><b>{r.pend}</b><span>Pendientes</span></div></div>
+    {nf > 0 && <div className="warn" style={{ marginBottom: 8 }}>Hay {nf} falla(s) simulada(s) activa(s): los criterios marcados «Operativo (simulado)» reflejan ese estado, no el diseño del proyecto.</div>}
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0' }}>
+      {FILTROS.map(([k, t]) => <button key={k} className={'btn' + (est === k ? ' p' : '')} aria-pressed={est === k} onClick={() => setEst(k)}>{t} ({cuenta(k)})</button>)}
+      <select value={cls} onChange={e => setCls(e.target.value)} title="Tipo de criterio"><option value="todas">Todos los tipos</option>{Object.entries(CLASE).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+      <input type="search" placeholder="Buscar equipo, cable, piso o código…" value={q} onChange={e => setQ(e.target.value)} style={{ minWidth: 240 }} aria-label="Buscar en la auditoría" />
+      {(est !== 'todos' || cls !== 'todas' || q) && <button className="btn" onClick={() => { setEst('todos'); setCls('todas'); setQ('') }}>Limpiar filtros</button>}</div>
+    <div className="note">{vis.length} de {hs.length} criterios</div>
     <table><thead><tr><th>Código</th><th>Elemento</th><th>Criterio</th><th>Calculado</th><th>Límite</th><th>Resultado</th><th>Acción</th></tr></thead><tbody>
-      {[...hs].sort((a, b) => orden[a.estado] - orden[b.estado]).map(h => <tr key={h.codigo}>
-        <td>{h.codigo}</td><td>{h.elemento}</td>
-        <td>{h.criterio}<div className="note"><b>{CLASE[h.tipo] ?? h.tipo}</b> · {h.explicacion} {h.estado !== 'cumple' && h.recomendacion}</div></td>
+      {vis.map(h => <tr key={h.codigo}>
+        <td>{h.codigo}</td><td>{nombreDe(p, h.elemento)}{nombreDe(p, h.elemento) !== h.elemento && <div className="note" style={{ margin: 0 }}>{h.elemento}</div>}</td>
+        <td>{h.criterio}<div className="note"><b>{CLASE[h.tipo] ?? h.tipo}</b> · {operativo(h) ? 'Operativo (simulado)' : 'Diseño'} · {h.explicacion} {h.estado !== 'cumple' && h.recomendacion}</div></td>
         <td>{h.calculado ?? '—'} {h.unidad}</td><td>{h.limite ?? '—'}</td><td><Pill e={h.estado} /></td>
-        <td>{h.estado === 'no_cumple' && <>
-          <button className="btn" onClick={() => { if (!localizar(h.elemento)) { select(h.elemento); setVista('3d'); setNivel(1) } }}>Localizar</button>{' '}
-          {h.codigo.startsWith('L-') && <button className="btn p" onClick={() => corregirRecorrido(h.elemento)}>Optimizar recorrido</button>}</>}</td></tr>)}
+        <td>{existe(h.elemento) && <button className="btn" title="Selecciona el elemento y lo muestra en el entorno 3D" onClick={() => ir(h.elemento)}>Localizar</button>}{' '}
+          {h.estado === 'no_cumple' && h.codigo.startsWith('L-') && <button className="btn p" onClick={() => corregirRecorrido(h.elemento)}>Optimizar recorrido</button>}</td></tr>)}
+      {!vis.length && <tr><td colSpan={7} className="note">Ningún criterio coincide con los filtros.</td></tr>}
     </tbody></table>
-    <p className="note">Tipo de criterio: normativo (límites convencionales de cobre 90 m / 100 m), fabricante, cliente, configuración. Numerales normativos pendientes de verificar contra la edición vigente.</p>
+    <p className="note">Tipo de criterio: normativo (límites convencionales de cobre 90 m / 100 m), compatibilidad técnica, cliente, configuración, diseño y conectividad. Numerales normativos pendientes de verificar contra la edición vigente.</p>
   </div>
 }
 export function Presupuesto() {
