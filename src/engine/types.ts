@@ -23,7 +23,8 @@ export interface Dispositivo {
 export interface Cable {
   id: string; medio: Medio; origen: string; destino: string
   pOrigen?: number; pDestino?: number; ppId?: string; ppPuerto?: number // puertos individuales (RJ45 o SFP según medio) y puerto del patch panel; opcionales: proyectos antiguos se completan al cargar
-  ruta: [number, number, number][] // metros (x, y, z) recorrido físico
+  ruta: [number, number, number][] // metros (x, y, z) recorrido físico (es lo que se dibuja y lo que se mide: una sola fuente)
+  via?: [number, number][] // puntos intermedios (x, z) del tramo horizontal; la ruta es siempre ortogonal y pasa por ellos
   reservaM: number; patchM: number // reserva instalación y patch cords (extremos)
 }
 /** Geometría arquitectónica por piso (m). Los muros son siempre horizontales o verticales. */

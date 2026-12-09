@@ -49,6 +49,8 @@ export function redesDe(p: Proyecto): Red[] {
   return out.sort((a, b) => a.vlan - b.vlan)
 }
 export const redDe = (p: Proyecto, vlan?: number) => (vlan === undefined ? undefined : redesDe(p).find(r => r.vlan === vlan))
+/** Interfaces lógicas de un router: una por VLAN, con la dirección del gateway de esa VLAN (derivadas de las redes del proyecto; el modelo no las configura en el equipo). */
+export const interfacesRouter = (p: Proyecto) => redesDe(p).map(r => ({ vlan: r.vlan, nombre: r.nombre, ip: r.gateway, prefijo: r.prefijo, red: r.red }))
 export const gatewayDe = (p: Proyecto, d: Dispositivo) => d.gateway ?? redDe(p, d.vlan)?.gateway
 
 /** Generación: crea las redes que faltan dimensionadas por función (hosts + crecimiento + gateway) y asigna IP a los equipos que no tienen,

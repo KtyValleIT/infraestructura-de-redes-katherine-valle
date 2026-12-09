@@ -20,9 +20,12 @@ const cat = (d?: Dispositivo) => (d?.modeloId ? modelo(d.modeloId)?.categoria : 
 export const NOTA_MODELO = 'Conectividad lógica estimada: el modelo no representa puertos access/trunk ni enrutamiento entre VLAN, por lo que no es una configuración de red validada. Paquete y resultado simulados (sin latencias ni tráfico real).'
 
 export function ping(p: Proyecto, f: Fallas, idO?: string, idD?: string): ResultadoPing | null {
-  const O = p.dispositivos.find(d => d.id === idO), D = p.dispositivos.find(d => d.id === idD)
-  if (!O || !D || O.id === D.id) return null
-  const base = { origen: O.id, destino: D.id, saltos: [] as Salto[], recorridos: 0, nodos: [O.id], notas: [NOTA_MODELO], validado: false as const }
+  const O0 = p.dispositivos.find(d => d.id === idO), D0 = p.dispositivos.find(d => d.id === idD)
+  if (!O0 || !D0 || O0.id === D0.id) return null
+  // El router no guarda una IP propia: su interfaz lógica en una VLAN es el gateway de esa VLAN (derivado de las redes del proyecto, no configurado en el equipo).
+  const ifaz = (r: Dispositivo, h: Dispositivo): Dispositivo => { const red = cat(r) === 'router' && cat(h) !== 'router' && cat(h) !== 'switch' ? redDe(p, h.vlan) : undefined; return red && ipANum(red.gateway) !== null ? { ...r, ip: red.gateway, prefijo: red.prefijo, vlan: red.vlan } : r }
+  const O = ifaz(O0, D0), D = ifaz(D0, O0), viaRouter = O !== O0 || D !== D0, rt = O !== O0 ? O : D
+  const base = { origen: O.id, destino: D.id, saltos: [] as Salto[], recorridos: 0, nodos: [O.id], notas: [NOTA_MODELO, ...(viaRouter ? [`La dirección ${rt.ip} de ${rt.id} es la del gateway de la VLAN ${rt.vlan} (interfaz lógica derivada de la red del proyecto). El modelo no configura ni verifica las interfaces del router, ni enrutamiento entre VLAN.`] : [])], validado: false as const }
   const fin = (r: Partial<ResultadoPing> & Pick<ResultadoPing, 'resultado' | 'motivo'>): ResultadoPing => ({ ...base, alcance: 'indeterminado', ...r })
   const sim = simular(p, f), mal = problemasPuertos(p).invalidos, upsOk = !!p.upsId && !f.off.includes(p.upsDeviceId ?? '')
   const up = (d: Dispositivo) => !f.off.includes(d.id) && (!f.apagon || (d.rackId ? (d.id in sim.infraUp ? sim.infraUp[d.id] : upsOk) : !!d.cargaPoeW))
@@ -74,7 +77,7 @@ export function ping(p: Proyecto, f: Fallas, idO?: string, idD?: string): Result
   }
   if (local) {
     if (!viva) return fin({ alcance, resultado: 'descartado', ...diagnostico() })
-    return fin({ alcance, resultado: 'entregado', clase: 'comunicación local (misma VLAN y subred)', motivo: `Echo Request y Echo Reply entregados dentro de la misma VLAN/subred (${viva.length} enlace${viva.length > 1 ? 's' : ''}). Los routers no intervienen.`, ...detalle(viva), recorridos: viva.length })
+    return fin({ alcance, resultado: 'entregado', clase: viaRouter ? 'comunicación con el gateway (interfaz lógica del router)' : 'comunicación local (misma VLAN y subred)', motivo: viaRouter ? `Echo Request y Echo Reply entre ${O0.id} y ${D0.id} (interfaz ${rt.ip}, gateway de la VLAN ${rt.vlan}) por ${viva.length} enlace${viva.length > 1 ? 's' : ''} físicos operativos. Interfaz derivada del gateway de la VLAN: no se verifica la configuración real del router.` : `Echo Request y Echo Reply entregados dentro de la misma VLAN/subred (${viva.length} enlace${viva.length > 1 ? 's' : ''}). Los routers no intervienen.`, ...detalle(viva), recorridos: viva.length })
   }
   // 3. Comunicación hacia otra red: gateway y capacidad de enrutamiento
   const gw = gatewayDe(p, O), r = redDe(p, O.vlan), g = ipANum(gw), b = ipANum(O.ip)!

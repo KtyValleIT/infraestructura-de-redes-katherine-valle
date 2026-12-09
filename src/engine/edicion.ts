@@ -10,7 +10,7 @@ export function moverRack(p: Proyecto, id: string, x: number, z: number): Proyec
   const r = p.racks.find(k => k.id === id); if (!r) return p
   const dispositivos = p.dispositivos.map(d => (d.rackId === id ? { ...d, x, z } : d))
   const por = (i: string) => dispositivos.find(d => d.id === i)!
-  const cables = p.cables.map(c => (por(c.destino)?.rackId === id || por(c.origen)?.rackId === id ? { ...c, ruta: ruta(por(c.origen), por(c.destino), p) } : c))
+  const cables = p.cables.map(c => (por(c.destino)?.rackId === id || por(c.origen)?.rackId === id ? { ...c, ruta: ruta(por(c.origen), por(c.destino), p, c.via) } : c))
   return { ...p, racks: p.racks.map(k => (k.id === id ? { ...k, x, z } : k)), dispositivos, cables }
 }
 /** Texto codificado en el QR: identificador consultable, sin datos sensibles. */
@@ -61,7 +61,7 @@ export function moverFinal(p: Proyecto, id: string, x: number, z: number): Proye
   const n = { ...d, x: limita(x, hw(p)), z: limita(z, hd(p)) }
   const dispositivos = p.dispositivos.map(k => (k.id === id ? n : k))
   const por = (i: string) => dispositivos.find(k => k.id === i)!
-  return { ...p, dispositivos, cables: p.cables.map(c => (c.origen === id || c.destino === id ? { ...c, ruta: ruta(por(c.origen), por(c.destino), p) } : c)) }
+  return { ...p, dispositivos, cables: p.cables.map(c => (c.origen === id || c.destino === id ? { ...c, ruta: ruta(por(c.origen), por(c.destino), p, c.via) } : c)) }
 }
 /** Agrega un rack vacío de 24 U (peso máx. referencial 80 kg). Sus equipos se agregan aparte. */
 export function agregarRack(p: Proyecto, piso: number, x: number, z: number): { p: Proyecto; id: string } {

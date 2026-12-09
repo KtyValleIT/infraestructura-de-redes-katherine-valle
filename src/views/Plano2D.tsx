@@ -8,7 +8,8 @@ import { useStore } from '../store'
 import { mapaWifi, paramsDe } from '../engine/wifi'
 import { mapaCanvas } from './mapaWifi'
 import { PanelWifi } from './PanelWifi'
-import { tramoEnPiso, distanciaTramo } from '../engine/vistaPiso'
+import { tramoEnPiso, distanciaTramo, pisoDeAltura } from '../engine/vistaPiso'
+import { useConexionPrevia } from './Conexion'
 import { validar } from '../engine/validate'
 import { modelo } from '../engine/catalog'
 import { largoPermanente } from '../engine/calc'
@@ -24,7 +25,7 @@ const tipoDe = (d: Dispositivo): TipoIcono => {
   return d.id.includes('-CAM') ? 'camara' : d.id.includes('-TEL') ? 'telefono' : d.id.includes('-IMP') ? 'impresora' : 'pc'
 }
 export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo: incrustado en el informe (sin adaptarse al espacio disponible)
-  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, colocar, trazar, moverFinal, moverRack, editar } = useStore()
+  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, colocar, trazar, moverFinal, moverRack, editar, elegirConexion, conexion } = useStore(), prevCon = useConexionPrevia()
   const [trazo, setTrazo] = useState<{ x: number; z: number } | null>(null), [hover, setHover] = useState<{ x: number; z: number } | null>(null), hv = useStore(s => s.hover), setHv = useStore(s => s.setHover), setCandidatos = useStore(s => s.setCandidatos)
   const { w: W, d: D } = huellaDe(p), S = Math.max(14, Math.min(60, 820 / W, 470 / D)) // px por metro: el lienzo siempre cabe
   const f = Math.min(1.5, Math.max(0.45, S / 34)) // los símbolos escalan con el lienzo
@@ -72,7 +73,7 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
   useEffect(() => { if (!editar) setDrag(null) }, [editar])
   useEffect(() => { setTrazo(null) }, [herramienta, piso])
   // Solo cables con tramo en planta en este piso (por altura de sus puntos); el seleccionado o resaltado se dibuja al final
-  const tramos = p.cables.map(c => ({ c, pts: tramoEnPiso(c, piso) })).filter((x): x is { c: typeof x.c; pts: [number, number, number][] } => !!x.pts).sort((a, b) => Number(a.c.id === sel || a.c.id === hv) - Number(b.c.id === sel || b.c.id === hv))
+  const tramos = p.cables.map(c => ({ c, pts: tramoEnPiso(c, piso, p) })).filter((x): x is { c: typeof x.c; pts: [number, number, number][] } => !!x.pts).sort((a, b) => Number(a.c.id === sel || a.c.id === hv) - Number(b.c.id === sel || b.c.id === hv))
   const elegirCable = (e: React.MouseEvent, id: string) => { e.stopPropagation(); const q = aM(e), tol = 11 / (vz.k * S)
     const ids = tramos.filter(t => t.c.id === id || distanciaTramo(t.pts, q.x, q.z) <= tol).map(t => t.c.id)
     if (ids.length <= 1) { setCandidatos(null); select(id) } else setCandidatos({ x: e.clientX, y: e.clientY, ids }) }
@@ -104,7 +105,7 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
     </div>
     {capas.wifi && <PanelWifi />}
     <div style={fijo ? { display: 'flex', gap: 12, alignItems: 'flex-start' } : { display: 'flex', gap: 12, alignItems: 'stretch', flex: '1 1 0', minHeight: 380 }}>
-    <PanelHerramientas arquitectura pista={herramienta === 'muro' || herramienta === 'ambiente' ? (trazo ? 'Clic para fijar el punto final.' : 'Clic para fijar el punto inicial.') : herramienta === 'puerta' || herramienta === 'ventana' ? 'Clic sobre un muro.' : undefined} />
+    <PanelHerramientas arquitectura pista={herramienta === 'cable' ? 'Clic en el origen y luego en el destino (o usa el panel).' : herramienta === 'muro' || herramienta === 'ambiente' ? (trazo ? 'Clic para fijar el punto final.' : 'Clic para fijar el punto inicial.') : herramienta === 'puerta' || herramienta === 'ventana' ? 'Clic sobre un muro.' : undefined} />
     <div ref={caja} style={fijo ? { display: 'contents' } : { flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', overflow: 'hidden' }}>
     <svg ref={svgRef} onPointerDown={alPresionar} onPointerMove={mueve} onPointerUp={suelta} onClickCapture={consultar} onClick={clicPlano} viewBox={`${vz.x} ${vz.y} ${VW / vz.k} ${VH / vz.k}`} width={esc ? VW * esc : '100%'} height={esc ? VH * esc : undefined} style={{ flex: esc ? 'none' : 1, minWidth: 0, background: '#F5F2EB', touchAction: 'none', cursor: pan.current ? 'grabbing' : herramienta ? 'crosshair' : 'grab', borderRadius: 8, maxWidth: esc ? undefined : VW * 1.4 }}>
       <defs>
@@ -135,12 +136,16 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
         {capas.cables && tramos.map(({ c, pts: tp }) => {
           const pts = tp.map(q => `${q[0] * S},${q[2] * S}`).join(' '), malo = bad.has(c.id), hot = sel === c.id
           return <g key={c.id} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)}><polyline points={pts} fill="none" stroke="transparent" strokeWidth={22 / vz.k} strokeLinejoin="round" data-obj onClick={e => elegirCable(e, c.id)} style={{ cursor: 'pointer' }} pointerEvents={soloHerr ? 'none' : undefined} />{(hot || hv === c.id) && <polyline points={pts} fill="none" stroke="#C46B49" strokeOpacity={0.35} strokeWidth={9} strokeLinejoin="round" pointerEvents="none" />}<polyline points={pts} fill="none" stroke={malo ? '#B3321F' : COLOR[c.medio]} strokeWidth={hot || hv === c.id ? 4 : malo ? 3 : 1.2} strokeOpacity={malo || hot || hv === c.id ? 1 : 0.7} strokeLinejoin="round" pointerEvents="none" />
+            {hot && [[c.ruta[0], 'O'], [c.ruta[c.ruta.length - 1], 'D']].filter(([q]) => pisoDeAltura((q as number[])[1], p) === piso).map(([q, l]) => <g key={l as string} pointerEvents="none"><circle cx={(q as number[])[0] * S} cy={(q as number[])[2] * S} r={9} fill="#FBF9F4" stroke="#C46B49" strokeWidth={2} /><text x={(q as number[])[0] * S} y={(q as number[])[2] * S + 3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill="#252923">{l as string}</text></g>)}
+            {hot && pisoDeAltura(c.ruta[0][1], p) === piso && c.via?.map(([x, z], i) => <rect key={i} pointerEvents="none" x={x * S - 4} y={z * S - 4} width={8} height={8} fill="#252923" transform={`rotate(45 ${x * S} ${z * S})`} />)}
             {(hot || malo) && <text pointerEvents="none" x={tp[Math.max(0, tp.length - 3)][0] * S + (tp[Math.max(0, tp.length - 3)][0] > 18 ? -6 : 6)} y={tp[Math.max(0, tp.length - 3)][2] * S - 6} textAnchor={tp[Math.max(0, tp.length - 3)][0] > 18 ? 'end' : 'start'} fontSize={10 * Math.max(0.6, f)} fontWeight={700} fill={malo ? '#B3321F' : GRAF} stroke="#FBF9F4" strokeWidth={3} paintOrder="stroke">{c.id} · {largoPermanente(c).toFixed(1)} m</text>}</g>
         })}
+        {herramienta === 'cable' && prevCon?.ok && prevCon.cable && (() => { const t = tramoEnPiso(prevCon.cable!, piso, p); return t ? <polyline data-testid="previa-2d" points={t.map(q => `${q[0] * S},${q[2] * S}`).join(' ')} fill="none" stroke={COLOR[prevCon.cable!.medio]} strokeWidth={3.5} strokeDasharray="8 5" strokeLinejoin="round" pointerEvents="none" /> : null })()}
+        {herramienta === 'cable' && [conexion.origen, conexion.destino].map((id, k) => { const d = p.dispositivos.find(x => x.id === id); return d && d.piso === piso ? <circle key={k} cx={d.x * S} cy={d.z * S} r={20} fill="none" stroke={k ? '#2F6B8A' : '#3E7C4F'} strokeWidth={2.5} strokeDasharray="5 3" pointerEvents="none" /> : null })}
         {/* equipos finales */}
         {fin.map(d => {
           const t = tipoDe(d), q = pos(d.id, d.x, d.z), s = (t === 'ap' ? 26 : t === 'camara' ? 22 : t === 'pc' ? 18 : 17) * f, a = al[d.id]
-          return <g key={d.id} data-obj onPointerDown={e => iniciaArrastre(e, d.id, false, d.x, d.z)} onClick={() => select(d.id)} onPointerEnter={() => setHv(d.id)} onPointerLeave={() => setHv(null)} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
+          return <g key={d.id} data-obj onPointerDown={e => iniciaArrastre(e, d.id, false, d.x, d.z)} onClick={() => (herramienta === 'cable' ? elegirConexion(d.id) : select(d.id))} onPointerEnter={() => setHv(d.id)} onPointerLeave={() => setHv(null)} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
             <circle cx={q.x * S} cy={q.z * S} r={Math.max(s / 2 + 8, 16)} fill="transparent" />{hv === d.id && <circle cx={q.x * S} cy={q.z * S} r={s / 2 + 4} fill="#C46B4922" stroke="#C46B49" strokeWidth={1.5} strokeDasharray="3 2" pointerEvents="none" />}
             {(t === 'pc' || t === 'telefono') && <rect x={q.x * S - 0.6 * S} y={q.z * S - 0.26 * S} width={1.2 * S} height={0.62 * S} rx={2} fill="#E2CFA8" stroke={GRAF} strokeWidth={0.7} opacity={t === 'pc' ? 1 : 0} />}
             {t === 'pc' && <circle cx={q.x * S} cy={q.z * S + 0.66 * S} r={5.5 * f} fill="#849580" stroke={GRAF} strokeWidth={0.6} />}
@@ -153,7 +158,7 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
         })}
         {/* rack y equipos instalados */}
         {racksPiso.map(rack => { const q = pos(rack.id, rack.x, rack.z); return <g key={rack.id}>
-          <g data-obj onPointerDown={e => iniciaArrastre(e, rack.id, true, rack.x, rack.z)} onClick={() => select(rack.id)} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
+          <g data-obj onPointerDown={e => iniciaArrastre(e, rack.id, true, rack.x, rack.z)} onClick={() => (herramienta === 'cable' ? elegirConexion(rack.id) : select(rack.id))} style={{ cursor: editar && !herramienta ? 'grab' : 'pointer' }}>
             {(sel === rack.id || rackSel === rack.id) && <rect x={q.x * S - 23 * f} y={q.z * S - 28 * f} width={46 * f} height={56 * f} rx={6} fill="none" stroke="#C46B49" strokeWidth={2.2} />}
             {al[rack.id] && <rect x={q.x * S - 26 * f} y={q.z * S - 31 * f} width={52 * f} height={62 * f} rx={8} fill="none" stroke={al[rack.id].e === 'no_cumple' ? '#B3321F' : '#C98A12'} strokeWidth={2} strokeDasharray="4 3" />}
             <Icono tipo="rack" x={q.x * S} y={q.z * S} size={50 * f} titulo={`${rack.id} · ${rack.uTotal} U`} />

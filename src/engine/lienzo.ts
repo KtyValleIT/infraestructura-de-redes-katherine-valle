@@ -20,7 +20,7 @@ function trasladar(p: Proyecto, dx0: number, dz0: number): Proyecto {
   const X = (v: number) => Math.round((v + dx0) * 1e4) / 1e4 + 0, Z = (v: number) => Math.round((v + dz0) * 1e4) / 1e4 + 0 // redondeo: evita deriva de coma flotante y -0
   return { ...p,
     dispositivos: p.dispositivos.map(d => ({ ...d, x: X(d.x), z: Z(d.z) })), racks: p.racks.map(r => ({ ...r, x: X(r.x), z: Z(r.z) })),
-    cables: p.cables.map(c => ({ ...c, ruta: c.ruta.map(([x, y, z]) => [X(x), y, Z(z)] as [number, number, number]) })),
+    cables: p.cables.map(c => ({ ...c, ruta: c.ruta.map(([x, y, z]) => [X(x), y, Z(z)] as [number, number, number]), ...(c.via ? { via: c.via.map(([x, z]) => [X(x), Z(z)] as [number, number]) } : {}) })),
     plantas: conPlantas(p).map((pl): PlantaPiso => ({ ...pl, muros: pl.muros.map(m => ({ ...m, x1: X(m.x1), x2: X(m.x2), z1: Z(m.z1), z2: Z(m.z2) })),
       ambientes: pl.ambientes.map(a => ({ ...a, x: X(a.x), z: Z(a.z), lx: a.lx === undefined ? undefined : X(a.lx), lz: a.lz === undefined ? undefined : Z(a.lz) })) })) }
 }

@@ -12,6 +12,8 @@ import { ledsSwitch } from '../engine/simulacion'
 import { useSim } from './useSim'
 import { yPiso, focoPara, inspeccionaRack, idPuerto } from './foco'
 import type { Cable, PlantaPiso, Proyecto } from '../engine/types'
+import { pisoDeAltura } from '../engine/vistaPiso'
+import { useConexionPrevia } from './Conexion'
 import { plantaDe, largoMuro, huellaDe } from '../engine/planta'
 import { altoInterior, altoMuro, cotaPiso } from '../engine/alturas'
 import { espesorVisual } from '../engine/wifi'
@@ -122,7 +124,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
       const m = d.modeloId ? modelo(d.modeloId) : null
       const ap = m?.categoria === 'ap'
       const q = arrastre?.id === d.id && arrastre.mov ? arrastre : d
-      return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); select(d.id) }} onPointerOver={e => { e.stopPropagation(); setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
+      return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(d.id); else select(d.id) }} onPointerOver={e => { e.stopPropagation(); setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
         {(() => { const h = ap ? { p: [0, alt + 0.15, 0], s: [0.45, 0.2, 0.45] } : d.id.includes('CAM') ? { p: [0, alt - 0.2, 0], s: [0.36, 0.42, 0.36] } : { p: [0, 0.59, 0.24], s: [1.3, 1.18, 1.1] } // ajustada al equipo real + margen pequeño
           return <mesh position={h.p as [number, number, number]} userData={{ dev: true }}><boxGeometry args={h.s as [number, number, number]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />{hover === d.id && <Edges color="#C46B49" raycast={() => null} />}</mesh> })()}
         {!ap && !d.id.includes('CAM') && <>
@@ -161,20 +163,22 @@ function Pulso({ pts }: { pts: THREE.Vector3[] }) {
   return <mesh ref={ref}><sphereGeometry args={[0.12]} /><meshBasicMaterial color="#fff6c0" /></mesh>
 }
 function Cables({ p }: { p: Proyecto }) {
-  const { explosion, capas, sel, traza, select, ver3d, hover, setHover, editar, herramienta } = useStore(), soloHerr = editar && !!herramienta // con herramienta de colocación los cables no interceptan clics
+  const { explosion, capas, sel, traza, select, ver3d, hover, setHover, editar, herramienta } = useStore(), soloHerr = editar && !!herramienta, prev = useConexionPrevia()
+  const v3 = (c: Cable) => c.ruta.map(q => { const piso = pisoDeAltura(q[1], p); return new THREE.Vector3(q[0], q[1] - cotaPiso(p, piso) + yPiso(p, piso, explosion), q[2]) }) // con herramienta de colocación los cables no interceptan clics
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   if (!capas.cables) return null
   return <>{p.cables.filter(c => !capas.auditoria || bad.has(c.id)).filter(c => !ver3d.length || [c.origen, c.destino].every(i => ver3d.includes(p.dispositivos.find(d => d.id === i)?.piso ?? 0))).map(c => {
     const pa = p.dispositivos.find(d => d.id === c.origen)!, pb = p.dispositivos.find(d => d.id === c.destino)!
-    const pts = c.ruta.map((q, i) => { const piso = i < 4 ? pa.piso : pb.piso; const yy = q[1] - cotaPiso(p, piso); return new THREE.Vector3(q[0], yy + yPiso(p, piso, explosion), q[2]) })
+    const pts = v3(c)
     const hot = sel === c.id || traza === c.origen || hover === c.id
     return <group key={c.id}>
       <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : 1.4} raycast={() => null} />
       <Line points={pts} color="#000" transparent opacity={0} depthWrite={false} lineWidth={18} userData={{ cableId: c.id }} {...(soloHerr ? { raycast: () => null } : {})} onClick={e => { e.stopPropagation(); const ids: string[] = []; for (const i of e.intersections) { if (i.object.userData?.dev) break; const k = i.object.userData?.cableId; if (k && !ids.includes(k)) ids.push(k) }
         if (ids.length > 1) useStore.getState().setCandidatos({ x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, ids }); else { useStore.getState().setCandidatos(null); select(c.id) } }} onPointerOver={e => { e.stopPropagation(); setHover(c.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} />
+      {sel === c.id && [pts[0], pts[pts.length - 1]].map((q, i) => <mesh key={i} position={q}><sphereGeometry args={[0.2]} /><meshBasicMaterial color={i ? '#2F6B8A' : '#3E7C4F'} /></mesh>)}
       {traza === c.origen && <Pulso pts={pts} />}
     </group>
-  })}</>
+  })}{herramienta === 'cable' && prev?.ok && prev.cable && <Line points={v3(prev.cable)} color={COLOR[prev.cable.medio]} lineWidth={4} dashed dashSize={0.3} gapSize={0.18} raycast={() => null} />}</>
 }
 function Rack({ p }: { p: Proyecto }) { return <>{p.racks.map(r => <RackUno key={r.id} p={p} r={r} />)}</> }
 function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
@@ -182,7 +186,7 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
   const q = arrastre?.id === r.id && arrastre.mov ? arrastre : r
   const ds = p.dispositivos.filter(d => d.rackId === r.id)
   return <group position={[q.x, yPiso(p, r.piso, explosion), q.z]}>
-    <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); select(r.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: r.id, rack: true, piso: r.piso, x: r.x, z: r.z, mov: false }) }}>
+    <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(r.id); else select(r.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: r.id, rack: true, piso: r.piso, x: r.x, z: r.z, mov: false }) }}>
       <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#FAF9F6'} transparent opacity={al ? 0.28 : 0.07} depthWrite={false} /><Edges color={al ? AL[al.e] : '#252923'} /></mesh>
     <group position={[0, h + 0.2, 0]}><Badge a={al} /></group>
     {Array.from({ length: r.uTotal }, (_, i) => <mesh key={i} position={[0.29, 0.05 + (i + 0.5) * UH, 0.33]}><boxGeometry args={[0.02, 0.002, 0.002]} /><meshBasicMaterial color="#D5BD91" /></mesh>)}

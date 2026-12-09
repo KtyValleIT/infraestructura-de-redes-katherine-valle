@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { altoInterior, losaDe, totalPisos, cambiarAlturaPiso } from '../engine/alturas'
-import { Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil, Ruler } from 'lucide-react'
+import { Cable as IcoCable, Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil, Ruler } from 'lucide-react'
 import { useStore, type Herramienta } from '../store'
 import { huellaDe, HUELLA_TIPO } from '../engine/planta'
 import { TIPOS_FINAL, eliminable, type TipoFinal } from '../engine/edicion'
@@ -28,6 +28,7 @@ const HERR: { h: Exclude<Herramienta, null>; t: string; icon: ReactNode; tip: st
   { h: 'camara', t: 'Cámara IP', icon: <Video size={ICO} />, tip: 'Clic en el plano para colocar', arq: false },
   { h: 'impresora', t: 'Impresora', icon: <Printer size={ICO} />, tip: 'Clic en el plano para colocar', arq: false },
   { h: 'ap', t: 'Access point', icon: <Wifi size={ICO} />, tip: 'Clic en el plano para colocar', arq: false },
+  { h: 'cable', t: 'Conectar cable', icon: <IcoCable size={ICO} />, tip: 'Origen, destino y puertos; vista previa antes de confirmar', arq: false },
   { h: 'rack', t: 'Rack', icon: <Server size={ICO} />, tip: 'Rack vacío de 24 U', arq: false },
   { h: 'muro', t: 'Muro', icon: <BrickWall size={ICO} />, tip: 'Dos clics: inicio y fin', arq: true },
   { h: 'puerta', t: 'Puerta', icon: <DoorOpen size={ICO} />, tip: 'Clic sobre un muro', arq: true },
@@ -43,14 +44,14 @@ export function PanelHerramientas({ arquitectura = false, pista }: { arquitectur
   useEffect(() => { if (!editar) return
     const k = (e: KeyboardEvent) => { if (/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName)) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel && eliminable(p, sel)) quitar(sel)
-      if (e.key === 'Escape') setHerramienta(null) }
+    }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [editar, sel, p, quitar, setHerramienta])
   if (!editar) return null
   const lista = (arq: boolean) => HERR.filter(x => x.arq === arq).map(x => <button key={x.h} className={'hr' + (herramienta === x.h ? ' on' : '')} aria-pressed={herramienta === x.h} title={x.tip} onClick={() => setHerramienta(herramienta === x.h ? null : x.h)}>{x.icon}<span>{x.t}</span></button>)
   const puede = !!sel && eliminable(p, sel)
   return <aside className={'panel noprint' + (min ? ' min' : '')} aria-label="Herramientas de edición">
     <button className="hr" aria-expanded={!min} title={min ? 'Expandir el panel de herramientas' : 'Compactar el panel de herramientas'} onClick={alternar}><span>{min ? '»' : '« Compactar'}</span>{min && <b aria-hidden>»</b>}</button>
-    <div className="pista"><b>{herramienta ? `Colocando: ${NOMBRE_HERR(herramienta)}` : 'Modo edición'}</b><span>{pista ?? (herramienta ? 'Clic en el piso para colocar.' : 'Arrastra equipos y racks para moverlos. Elige una herramienta para agregar.')}</span><small><kbd>Esc</kbd> cancela · <kbd>Supr</kbd> elimina</small></div>
+    <div className="pista"><b>{herramienta === 'cable' ? 'Conectando cable' : herramienta ? `Colocando: ${NOMBRE_HERR(herramienta)}` : 'Modo edición'}</b><span>{pista ?? (herramienta === 'cable' ? 'Clic en el origen y luego en el destino; confirma en el panel.' : herramienta ? 'Clic en el piso para colocar.' : 'Arrastra equipos y racks para moverlos. Elige una herramienta para agregar.')}</span><small><kbd>Esc</kbd> cancela · <kbd>Supr</kbd> elimina</small></div>
     <h6>Equipos</h6><div className="hrs">{lista(false)}</div>
     {arquitectura && <><h6>Estructura</h6><div className="hrs">{lista(true)}</div></>}
     <button className="hr del" disabled={!puede} onClick={() => sel && quitar(sel)} title="Elimina la selección (tecla Supr)"><Trash2 size={ICO} /><span>{puede ? `Eliminar ${sel}` : 'Eliminar selección'}</span></button>

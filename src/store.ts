@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { demoProyecto, ruta, type Escenario } from './engine/demo'
-import type { Proyecto } from './engine/types'
+import type { Proyecto, Medio } from './engine/types'
+import { conectar, candidatosConexion } from './engine/conexion'
+import { fijarVias as fijarViasE } from './engine/recorrido'
 import { redimensionar as redimE, ajustarAlContenido, proyectoBlanco } from './engine/lienzo'
 import { agregarMuro, agregarAbertura, agregarAmbiente, renombrarAmbiente } from './engine/planta'
 import { moverRack as moverRackE, agregarFinal, agregarRack, moverFinal, quitarElemento, quitarCable as quitarCableE, editarCable as editarCableE, editarPoe as editarPoeE, type TipoFinal } from './engine/edicion'
@@ -17,7 +19,10 @@ import { SIN_FALLAS, type Fallas } from './engine/simulacion'
 import { cargarLocal, guardarLocal, borrarLocal, deserializar } from './engine/persist'
 
 export type Vista = 'resumen' | 'plano' | '3d' | 'rack' | 'auditoria' | 'presupuesto' | 'inventario' | 'topologia' | 'comparador' | 'informes' | 'requerimientos' | 'simulacion' | 'etiquetas' | 'plan'
-export type Herramienta = TipoFinal | 'rack' | 'muro' | 'puerta' | 'ventana' | 'ambiente' | null
+export type Herramienta = TipoFinal | 'rack' | 'muro' | 'puerta' | 'ventana' | 'ambiente' | 'cable' | null
+/** Estado de la herramienta «Conectar cable»: medio, extremos y puertos elegidos (null = sin elegir). `rack`: rack tocado para elegir uno de sus equipos. */
+export interface Conexion { medio: Medio; origen: string | null; destino: string | null; pOrigen?: number; pDestino?: number; rack: string | null }
+export const CONEXION0: Conexion = { medio: 'cat6', origen: null, destino: null, rack: null }
 export interface Arrastre { id: string; rack: boolean; piso: number; x: number; z: number; mov: boolean }
 interface S {
   esc: Escenario; p: Proyecto; vista: Vista; piso: number; sel: string | null
@@ -32,6 +37,7 @@ interface S {
   editar: boolean; setEditar: (b: boolean) => void
   arrastre: Arrastre | null; setArrastre: (a: Arrastre | null) => void; soltar: () => void
   herramienta: Herramienta; setHerramienta: (h: Herramienta) => void
+  conexion: Conexion; setConexion: (c: Partial<Conexion>) => void; elegirConexion: (id: string) => void; iniciarConexion: (origen?: string) => void; confirmarConexion: () => string | null; fijarVias: (cableId: string, via: [number, number][]) => string | null
   redimensionar: (w: number, d: number, ancla?: 'centro' | 'esquina') => string | null; ajustarContenido: () => string | null; nuevoBlanco: (w: number, d: number) => void
   trazar: (piso: number, x1: number, z1: number, x2: number, z2: number) => void; renombrar: (id: string, nombre: string) => void
   colocar: (piso: number, x: number, z: number) => void; moverFinal: (id: string, x: number, z: number) => void; quitar: (id: string) => void
@@ -76,14 +82,14 @@ export const useStore = create<S>((set, get) => ({
   aviso: null, avisar: (t, k = 'ok') => set(s => ({ aviso: { n: (s.aviso?.n ?? 0) + 1, t, k } })),
   setPiso: n => set(s => { // al cambiar de planta no se conserva una selección que no pertenece al piso mostrado
     const c = s.p.cables.find(x => x.id === s.sel), d = s.p.dispositivos.find(x => x.id === s.sel), en = (k: number) => { const q = plantaDe(s.p, k); return [...q.muros, ...q.aberturas, ...q.ambientes].some(e => e.id === s.sel) }
-    const fuera = (c && !tramoEnPiso(c, n)) || (d && !d.rackId && d.piso !== n) || (!c && !d && en(s.piso) && !en(n))
+    const fuera = (c && !tramoEnPiso(c, n, s.p)) || (d && !d.rackId && d.piso !== n) || (!c && !d && en(s.piso) && !en(n))
     return { piso: n, candidatos: null, ...(fuera ? { sel: null, traza: null } : {}) } }),
   select: id => set({ sel: id }), capa: k => set(s => ({ capas: { ...s.capas, [k]: !s.capas[k] } })),
   setExplosion: n => set({ explosion: n }), setNivel: n => set({ nivel: n, foco: null }), setTraza: id => set({ traza: id }),
   corregirRecorrido: id => set(s => {
     const c = s.p.cables.find(x => x.id === id); if (!c) return s
     const a = s.p.dispositivos.find(d => d.id === c.origen)!, b = s.p.dispositivos.find(d => d.id === c.destino)!
-    return hist(s, { ...s.p, cables: s.p.cables.map(x => (x.id === id ? { ...x, ruta: ruta(a, b, s.p) } : x)) })
+    return hist(s, { ...s.p, cables: s.p.cables.map(x => (x.id === id ? { ...x, via: undefined, ruta: ruta(a, b, s.p) } : x)) })
   }),
   // Solo se sustituye por un modelo de la misma categoría; no se corrigen en silencio los incumplimientos que resulten (los muestra la auditoría).
   cambiarModelo: (devId, modeloId) => set(s => { const d = s.p.dispositivos.find(x => x.id === devId), m = modelo(modeloId); if (!d?.modeloId || !m || m.categoria !== modelo(d.modeloId).categoria || d.modeloId === modeloId) return s
@@ -95,9 +101,23 @@ export const useStore = create<S>((set, get) => ({
   soltar: () => { const a = get().arrastre; if (!a) return
     if (a.mov) { const x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2; set(s => hist(s, a.rack ? moverRackE(s.p, a.id, x, z) : moverFinal(s.p, a.id, x, z))) }
     set({ arrastre: null, sel: a.id }) },
-  herramienta: null, setHerramienta: h => set({ herramienta: h }),
+  herramienta: null, setHerramienta: h => set(s => ({ herramienta: h, ...(h === 'cable' && s.herramienta !== 'cable' ? { conexion: CONEXION0 } : {}) })),
+  conexion: CONEXION0, setConexion: c => set(s => ({ conexion: { ...s.conexion, ...c } })),
+  iniciarConexion: origen => set(s => ({ editar: true, herramienta: 'cable', conexion: { ...CONEXION0, origen: origen ?? null }, ...(s.vista === 'plano' || s.vista === '3d' ? {} : { vista: 'plano' as Vista }), candidatos: null })),
+  elegirConexion: id => { const s = get(); if (s.herramienta !== 'cable') return; const c = s.conexion
+    if (s.p.racks.some(r => r.id === id)) return set({ conexion: { ...c, rack: c.rack === id ? null : id } })
+    const d = s.p.dispositivos.find(x => x.id === id); if (!d) return
+    if (!candidatosConexion(s.p).some(x => x.id === id)) return s.avisar(`${id} no es un equipo de red: no tiene puertos de datos para conectar.`, 'warn')
+    if (id === c.origen) return set({ conexion: { ...c, origen: null, pOrigen: undefined, rack: null } })
+    if (id === c.destino) return set({ conexion: { ...c, destino: null, pDestino: undefined, rack: null } })
+    set({ conexion: !c.origen ? { ...c, origen: id, pOrigen: undefined, rack: null } : { ...c, destino: id, pDestino: undefined, rack: null } }) },
+  confirmarConexion: () => { const s = get(), c = s.conexion; if (!c.origen || !c.destino) return 'Elige el origen y el destino.'
+    const r = conectar(s.p, { medio: c.medio, origen: c.origen, destino: c.destino, pOrigen: c.pOrigen, pDestino: c.pDestino }); if (r.error || !r.id) return r.error ?? 'No se pudo conectar.'
+    set(x => ({ ...hist(x, r.p), sel: r.id!, conexion: { ...CONEXION0, medio: c.medio } }))
+    const n = r.p.cables.find(k => k.id === r.id)!; get().avisar(`${n.id} conectado: ${n.origen} → ${n.destino}${r.avisos.length ? '. ' + r.avisos[0] : ''}`, r.avisos.length ? 'warn' : 'ok'); return null },
+  fijarVias: (id, via) => { const r = fijarViasE(get().p, id, via); if (r.error) return r.error; if (r.p !== get().p) set(s => hist(s, r.p)); return null },
   colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s
-    const h = s.herramienta; if (h === 'muro' || h === 'ambiente') return s
+    const h = s.herramienta; if (h === 'muro' || h === 'ambiente' || h === 'cable') return s
     const r = h === 'rack' ? agregarRack(s.p, piso, x, z) : h === 'puerta' || h === 'ventana' ? agregarAbertura(s.p, piso, x, z, h) : agregarFinal(s.p, h, piso, x, z)
     return r.id ? { ...hist(s, r.p), sel: r.id } : { aviso: { n: (s.aviso?.n ?? 0) + 1, t: h === 'puerta' || h === 'ventana' ? 'No se pudo colocar: haz clic sobre un muro.' : 'No se pudo colocar el elemento en ese punto.', k: 'warn' as const } } }),
   redimensionar: (w, d, ancla) => { const r = redimE(get().p, w, d, ancla); if (r.error) return r.error; if (r.p !== get().p) set(s => ({ ...hist(s, r.p), foco: null })); return null },

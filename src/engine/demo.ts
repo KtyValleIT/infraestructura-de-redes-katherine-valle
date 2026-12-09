@@ -4,10 +4,12 @@ import type { Cable, Dispositivo, Proyecto } from './types'
 
 export type Escenario = 'ok' | 'fallas'
 /** Ruta física: sube a bandeja (cielo del piso), recorre en X y Z, baja. Incluye tramo vertical entre pisos. Con el proyecto se usan las alturas reales de cada piso; sin él, las predeterminadas. */
-export function ruta(a: Dispositivo, b: Dispositivo, p?: Proyecto): [number, number, number][] {
-  const q = p ?? ({} as Proyecto), ya = cotaPiso(q, a.piso), yb = cotaPiso(q, b.piso), ta = altoInterior(q, a.piso), tb = altoInterior(q, b.piso)
-  return [[a.x, ya + 0.75, a.z], [a.x, ya + ta, a.z], [b.x, ya + ta, a.z], [b.x, ya + ta, b.z],
-    [b.x, yb + tb, b.z], [b.x, yb + 1.0, b.z]]
+export function ruta(a: Dispositivo, b: Dispositivo, p?: Proyecto, via: [number, number][] = []): [number, number, number][] {
+  const q = p ?? ({} as Proyecto), ya = cotaPiso(q, a.piso), yb = cotaPiso(q, b.piso), ta = altoInterior(q, a.piso), tb = altoInterior(q, b.piso), top = ya + ta
+  const r: [number, number, number][] = [[a.x, ya + 0.75, a.z], [a.x, top, a.z]]; let cz = a.z
+  for (const [x, z] of [...via, [b.x, b.z]]) { r.push([x, top, cz], [x, top, z]); cz = z } // siempre ortogonal: primero X (a la altura de bandeja), luego Z
+  r.push([b.x, yb + tb, b.z], [b.x, yb + 1.0, b.z])
+  return r
 }
 const ws = (id: string, piso: number, x: number, z: number, poe = 0, vlan = 10, n = 10): Dispositivo =>
   ({ id, modeloId: '', piso, x, z, etiqueta: id, cargaPoeW: poe || undefined, vlan, ip: `192.168.${vlan}.${n}`, prefijo: 24 })
