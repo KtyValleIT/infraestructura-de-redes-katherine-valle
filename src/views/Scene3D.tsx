@@ -58,21 +58,21 @@ function Rig() {
   return <OrbitControls ref={c} makeDefault enableDamping dampingFactor={0.12} zoomSpeed={1.1} minDistance={0.25} maxDistance={90} maxPolarAngle={Math.PI / 2.05} />
 }
 /** Cobertura WiFi ESTIMADA (radial idealizada): mapa de calor en el piso + anillos + cúpula truncada al piso. Se dibuja dentro del grupo del AP (x,z locales = 0). */
-const WIFI = '#4FAE84', WIFI_OSC = '#2F7F5B'
+const WIFI = '#0E9F45', WIFI_OSC = '#0A6B2E'
 let _tex: THREE.CanvasTexture | null = null
 const wifiTex = () => {
   if (_tex) return _tex
   const c = document.createElement('canvas'); c.width = c.height = 256
   const g = c.getContext('2d')!, gr = g.createRadialGradient(128, 128, 0, 128, 128, 128)
-  gr.addColorStop(0, 'rgba(79,174,132,0.85)'); gr.addColorStop(0.5, 'rgba(79,174,132,0.42)'); gr.addColorStop(1, 'rgba(79,174,132,0)')
+  gr.addColorStop(0, 'rgba(14,159,69,0.95)'); gr.addColorStop(0.5, 'rgba(14,159,69,0.62)'); gr.addColorStop(1, 'rgba(14,159,69,0)')
   g.fillStyle = gr; g.fillRect(0, 0, 256, 256); _tex = new THREE.CanvasTexture(c); return _tex
 }
 const ALTO_AP = 2.85
 function Cobertura() {
-  const R = 8.25, tex = useMemo(wifiTex, []), k = useStore(s => s.wifiOp), c1 = Math.min(1, k * 0.55)
+  const R = 8.25, tex = useMemo(wifiTex, []), k = useStore(s => s.wifiOp), c1 = Math.min(1, k * 0.85)
   return <group>
     <mesh position={[0, 0.03 - 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[R * 2, R * 2]} /><meshBasicMaterial map={tex} transparent opacity={c1} depthWrite={false} /></mesh>
-    {[R, R * 0.55].map((r, i) => <mesh key={r} position={[0, ALTO_AP, 0]} scale={[1, ALTO_AP / r, 1]} raycast={() => null}><sphereGeometry args={[r, 48, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshBasicMaterial color={WIFI} transparent opacity={Math.min(0.35, (i ? 0.08 : 0.045) * k)} side={THREE.DoubleSide} depthWrite={false} /></mesh>)}
+    {[R, R * 0.55].map((r, i) => <mesh key={r} position={[0, ALTO_AP, 0]} scale={[1, ALTO_AP / r, 1]} raycast={() => null}><sphereGeometry args={[r, 48, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshBasicMaterial color={WIFI} transparent opacity={Math.min(0.55, (i ? 0.14 : 0.09) * k)} side={THREE.DoubleSide} depthWrite={false} /></mesh>)}
   </group>
 }
 const Muro = ({ a, b, h = H, y0 = 0, op, vidrio }: { a: [number, number]; b: [number, number]; h?: number; y0?: number; op: number; vidrio?: boolean }) => {
@@ -97,7 +97,7 @@ function MuroPlanta({ m, abs, op }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso
 }
 function Piso({ n, p }: { n: number; p: Proyecto }) {
   const { w: W, d: D } = huellaDe(p)
-  const { explosion, capas, piso, select, editar, herramienta, colocar, arrastre, setArrastre } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
+  const { explosion, capas, piso, select, editar, herramienta, colocar, arrastre, setArrastre, hover, setHover } = useStore(); const sim = useSim(); const y = yPiso(n, explosion)
   const op = capas.xray || capas.auditoria ? 0.15 : 1
   const al = useAlertas(), pl = plantaDe(p, n)
   const edif = pl.muros.length ? { x0: Math.min(...pl.muros.flatMap(m => [m.x1, m.x2])), x1: Math.max(...pl.muros.flatMap(m => [m.x1, m.x2])), z0: Math.min(...pl.muros.flatMap(m => [m.z1, m.z2])), z1: Math.max(...pl.muros.flatMap(m => [m.z1, m.z2])) } : { x0: 0, x1: W, z0: 0, z1: D }
@@ -111,7 +111,9 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
       const m = d.modeloId ? modelo(d.modeloId) : null
       const ap = m?.categoria === 'ap'
       const q = arrastre?.id === d.id && arrastre.mov ? arrastre : d
-      return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); select(d.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
+      return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); select(d.id) }} onPointerOver={e => { e.stopPropagation(); setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
+        {(() => { const h = ap ? { p: [0, 2.85, 0], s: [0.45, 0.2, 0.45] } : d.id.includes('CAM') ? { p: [0, 2.5, 0], s: [0.36, 0.42, 0.36] } : { p: [0, 0.59, 0.24], s: [1.3, 1.18, 1.1] } // ajustada al equipo real + margen pequeño
+          return <mesh position={h.p as [number, number, number]} userData={{ dev: true }}><boxGeometry args={h.s as [number, number, number]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />{hover === d.id && <Edges color="#C46B49" raycast={() => null} />}</mesh> })()}
         {!ap && !d.id.includes('CAM') && <>
           <mesh position={[0, 0.72, 0]} castShadow><boxGeometry args={[1.2, 0.05, 0.6]} /><meshStandardMaterial color="#E0C9A0" /></mesh>
           <mesh position={[0, 0.95, -0.1]}><boxGeometry args={[0.5, 0.3, 0.03]} /><meshStandardMaterial color="#252923" /></mesh>
@@ -120,7 +122,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
         {ap && <mesh position={[0, 2.85, 0]}><cylinderGeometry args={[0.16, 0.16, 0.04]} /><meshStandardMaterial color="#FAF9F6" /></mesh>}
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
         {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#B3321F" /></mesh>}
-        {capas.etiquetas && <Html position={[0, 1.4, 0]} center distanceFactor={14}><div style={{ fontSize: 10, background: '#FAF9F6', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></Html>}
+        {capas.etiquetas && <Html position={[0, 1.4, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'none', fontSize: 10, background: '#FAF9F6', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></Html>}
         {ap && capas.wifi && <Cobertura />}
       </group>
     })}
@@ -143,15 +145,17 @@ function Pulso({ pts }: { pts: THREE.Vector3[] }) {
   return <mesh ref={ref}><sphereGeometry args={[0.12]} /><meshBasicMaterial color="#fff6c0" /></mesh>
 }
 function Cables({ p }: { p: Proyecto }) {
-  const { explosion, capas, sel, traza, select, ver3d } = useStore()
+  const { explosion, capas, sel, traza, select, ver3d, hover, setHover } = useStore()
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   if (!capas.cables) return null
   return <>{p.cables.filter(c => !capas.auditoria || bad.has(c.id)).filter(c => !ver3d.length || [c.origen, c.destino].every(i => ver3d.includes(p.dispositivos.find(d => d.id === i)?.piso ?? 0))).map(c => {
     const pa = p.dispositivos.find(d => d.id === c.origen)!, pb = p.dispositivos.find(d => d.id === c.destino)!
     const pts = c.ruta.map((q, i) => { const piso = i < 4 ? pa.piso : pb.piso; const yy = q[1] - (piso - 1) * H; return new THREE.Vector3(q[0], yy + yPiso(i < 4 ? pa.piso : pb.piso, explosion), q[2]) })
-    const hot = sel === c.id || traza === c.origen
+    const hot = sel === c.id || traza === c.origen || hover === c.id
     return <group key={c.id}>
-      <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : 1.4} onClick={e => { e.stopPropagation(); select(c.id) }} />
+      <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : 1.4} raycast={() => null} />
+      <Line points={pts} color="#000" transparent opacity={0} depthWrite={false} lineWidth={18} userData={{ cableId: c.id }} onClick={e => { e.stopPropagation(); const ids: string[] = []; for (const i of e.intersections) { if (i.object.userData?.dev) break; const k = i.object.userData?.cableId; if (k && !ids.includes(k)) ids.push(k) }
+        if (ids.length > 1) useStore.getState().setCandidatos({ x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, ids }); else { useStore.getState().setCandidatos(null); select(c.id) } }} onPointerOver={e => { e.stopPropagation(); setHover(c.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} />
       {traza === c.origen && <Pulso pts={pts} />}
     </group>
   })}</>
@@ -171,6 +175,7 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
 }
 function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; sel: boolean }) {
   const m = modelo(d.modeloId), { select, fallas } = useStore(), sim = useSim()
+  const hovered = useStore(s => s.hover === d.id)
   const detalle = useStore(s => s.nivel >= 4 || !!s.foco || s.sel === d.id || !!s.sel?.startsWith(d.id + '-p')) // puertos y LED solo cuando se ven (ahorra cientos de llamadas de dibujo)
   const leds = m.categoria === 'switch' ? ledsSwitch(p, sim, fallas, d.id) : []
   const encendido = sim.infraUp[d.id] ?? !fallas.off.includes(d.id), al = useAlertas()[d.id]; const hh = m.u * UH - 0.004
@@ -179,7 +184,7 @@ function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; se
   const poe = m.categoria === 'switch' ? poeDemandaSwitch(p, d.id) : 0
   const ports = detalle && (m.categoria === 'switch' || m.categoria === 'patch') ? m.puertos : 0
   return <group position={[0, y, 0.1]}>
-    <mesh onClick={e => { e.stopPropagation(); select(d.id) }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel ? '#C46B49' : '#000'} emissiveIntensity={al ? 0.7 : sel ? 0.4 : 0} /></mesh>
+    <mesh onClick={e => { e.stopPropagation(); select(d.id) }} onPointerOver={e => { e.stopPropagation(); useStore.getState().setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { useStore.getState().setHover(null); document.body.style.cursor = '' }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel || hovered ? '#C46B49' : '#000'} emissiveIntensity={al ? 0.7 : sel || hovered ? 0.4 : 0} /></mesh>
     <group position={[0, hh * 0.9 + 0.02, 0.3]}><Badge a={al} /></group>
     {Array.from({ length: ports }, (_, i) => {
       const row = i % 2, col2 = Math.floor(i / 2), x = -0.25 + col2 * (0.5 / Math.max(1, ports / 2)) * 1

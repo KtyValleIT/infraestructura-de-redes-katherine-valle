@@ -57,9 +57,9 @@ describe('lienzo', () => {
   it('ampliar y volver a reducir deja el proyecto como estaba', () => {
     const q = redimensionar(redimensionar(p, 30, 20).p, 25, 14).p; expect(q.dispositivos).toEqual(p.dispositivos); expect(plantaDe(q, 1).muros).toEqual(plantaDe(p, 1).muros)
   })
-  it('proyecto en blanco de 17,5 m²: rack de arranque, sin cables, valida y acepta equipos', () => {
+  it('proyecto en blanco de 17,5 m²: rack de arranque, solo el uplink router-switch, valida y acepta equipos', () => {
     const b = proyectoBlanco(5, 3.5); expect(huellaDe(b)).toEqual({ w: 5, d: 3.5 }); expect(plantaDe(b, 1).muros.length).toBe(4)
-    expect(() => resumen(validar(b))).not.toThrow(); expect(b.cables.length).toBe(0)
+    expect(() => resumen(validar(b))).not.toThrow(); expect(b.cables.map(c => c.id)).toEqual(['UPL-P01-SW01-P01-RT01'])
     const { p: c, id } = agregarFinal(b, 'pc', 1, 3, 3); expect(c.cables.some(k => k.id === `CBL-${id}`)).toBe(true)
     expect(agregarFinal(b, 'pc', 1, 40, 40).p.dispositivos.at(-1)!.x).toBe(4.5)
   })

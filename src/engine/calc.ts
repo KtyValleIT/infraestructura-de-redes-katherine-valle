@@ -1,3 +1,4 @@
+import { redesDe, hostsUsables, prefijoValido } from './direccionamiento'
 import type { Cable, Dispositivo, Proyecto, Rack } from './types'
 import { modelo, COSTO_CABLE_M } from './catalog'
 
@@ -25,7 +26,7 @@ export function poeDemandaSwitch(p: Proyecto, swId: string) {
     .reduce((s, c) => s + (dispositivo(p, c.origen)?.cargaPoeW ?? 0), 0)
 }
 export function puertosUsados(p: Proyecto, swId: string) {
-  return p.cables.filter(c => c.destino === swId || c.origen === swId).length
+  return p.cables.filter(c => esCobre(c) && (c.destino === swId || c.origen === swId)).length // RJ45: fibra y alimentación no ocupan estos puertos
 }
 /** U ocupadas, peso, consumo (propio + PoE entregado, sin doble conteo), térmica (solo disipación propia). */
 export function metricasRack(p: Proyecto, r: Rack) {
@@ -63,6 +64,12 @@ export function cargaUPS(p: Proyecto, fp = 0.9) {
   const w = p.racks.reduce((s, r) => s + metricasRack(p, r).consumoW, 0)
   return { w, va: w / fp, fp }
 }
+/** Autonomía estimada (min): energía nominal de UPS + módulos de baterías, 80 % utilizable (supuesto), a la carga actual. */
+export function autonomiaUPS(p: Proyecto) {
+  const wh = p.dispositivos.filter(d => d.modeloId && d.rackId).reduce((s, d) => s + (modelo(d.modeloId).bateriaWh ?? 0), 0)
+  const w = cargaUPS(p).w
+  return w > 0 ? (wh * 0.8 * 60) / w : 0
+}
 export const kwhMes = (w: number, horas = 24) => (w * horas * 30) / 1000
 export const costoEnergiaMes = (p: Proyecto) => kwhMes(cargaUPS(p).w) * p.tarifaCLPkWh
 
@@ -88,13 +95,11 @@ export function presupuesto(p: Proyecto, desperdicio = 0.1) {
 }
 export type { Dispositivo }
 
-/** Agrupa dispositivos finales por VLAN; subred /prefijo y capacidad con crecimiento. */
+/** Por VLAN: red /prefijo, gateway, hosts, requeridos con crecimiento y capacidad (utilizables menos el gateway reservado). */
 export function vlans(p: Proyecto) {
-  const g: Record<number, Dispositivo[]> = {}
-  p.dispositivos.filter(d => d.vlan !== undefined).forEach(d => (g[d.vlan!] ??= []).push(d))
-  return Object.entries(g).map(([v, ds]) => {
-    const prefijo = ds[0].prefijo ?? 24, capacidad = Math.pow(2, 32 - prefijo) - 2
-    const requeridos = Math.ceil(ds.length * (1 + p.crecimiento))
-    return { vlan: +v, subred: ds[0].ip!.split('.').slice(0, 3).join('.') + '.0/' + prefijo, hosts: ds.length, requeridos, capacidad, ok: requeridos <= capacidad }
-  }).sort((a, b) => a.vlan - b.vlan)
+  return redesDe(p).map(r => {
+    const hosts = p.dispositivos.filter(d => d.vlan === r.vlan).length, requeridos = Math.ceil(hosts * (1 + p.crecimiento))
+    const capacidad = Math.max(0, hostsUsables(prefijoValido(r.prefijo) ? r.prefijo : 32) - 1)
+    return { vlan: r.vlan, subred: `${r.red}/${r.prefijo}`, red: r.red, prefijo: r.prefijo, gateway: r.gateway, hosts, requeridos, capacidad, ok: requeridos <= capacidad }
+  }).filter(v => v.hosts > 0)
 }

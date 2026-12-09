@@ -1,3 +1,4 @@
+import { conEnlacesInfra } from './enlaces'
 import type { Dispositivo, PlantaPiso, Proyecto } from './types'
 import { conPlantas, huellaDe, plantaVacia } from './planta'
 
@@ -45,9 +46,9 @@ export function ajustarAlContenido(p: Proyecto): { p: Proyecto; error?: string }
 export function proyectoBlanco(w: number, d: number, nombre = 'Proyecto nuevo'): Proyecto {
   const W = Math.max(LIENZO_MIN, snap(w)), D = Math.max(LIENZO_MIN, snap(d))
   const r = (id: string, modeloId: string, uPos: number): Dispositivo => ({ id, modeloId, piso: 1, x: 1, z: 1, rackId: 'RACK-01', uPos, etiqueta: id })
-  return { nombre, cliente: '', demo: false, huella: { w: W, d: D }, plantas: [plantaVacia(1, W, D)],
+  return conEnlacesInfra({ nombre, cliente: '', demo: false, huella: { w: W, d: D }, plantas: [plantaVacia(1, W, D)],
     racks: [{ id: 'RACK-01', piso: 1, x: 1, z: 1, uTotal: 12, maxKg: 60, profundidadMm: 800 }],
     dispositivos: [r('P01-RT01', 'rt-mikrotik', 1), r('P01-PP01', 'pp-24', 2), r('P01-ORG01', 'org-1u', 3), r('P01-SW01', 'sw-tplink-2428p', 4)],
     cables: [], tarifaCLPkWh: 150, presupuestoClienteCLP: 0, crecimiento: 0.3,
-    supuestos: [`Lienzo de ${W} × ${D} m definido por el usuario; los largos de cable salen de esta geometría, no de un levantamiento.`, 'Rack de arranque de 12 U (supuesto): router, patch panel, organizador y un switch de referencia. Sin UPS.'] }
+    supuestos: [`Lienzo de ${W} × ${D} m definido por el usuario; los largos de cable salen de esta geometría, no de un levantamiento.`, 'Rack de arranque de 12 U (supuesto): router, patch panel, organizador y un switch de referencia. Sin UPS.'] })
 }

@@ -1,30 +1,67 @@
+import { useState } from 'react'
 import { useStore } from '../store'
+import { useSim } from './useSim'
+import type { Cable, Dispositivo } from '../engine/types'
 import { vlans, poeDemandaSwitch, puertosUsados } from '../engine/calc'
 import { modelo, CATALOGO } from '../engine/catalog'
+import { esInfraRack, enlacesInfra } from '../engine/enlaces'
 import { Pill } from './Paginas'
+import { PanelPing, usePing } from './Ping'
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
 const VC = ['#C46B49', '#849580', '#D5BD91', '#9A8CC4', '#6B7F8C', '#A39E94']
 
 export function Topologia() {
-  const { p, select } = useStore(); const vs = vlans(p)
-  const sws = p.dispositivos.filter(d => d.modeloId && modelo(d.modeloId).categoria === 'switch')
-  const rt = p.dispositivos.find(d => d.modeloId && modelo(d.modeloId).categoria === 'router')
-  const sx = (i: number) => 140 + i * 300
-  return <div className="pad" style={{ maxWidth: 1200 }}><h1>Topología lógica</h1>
-    <svg width={760} height={330} style={{ background: '#FAF9F6', borderRadius: 8 }}>
-      {rt && <g><rect x={290} y={20} width={160} height={44} rx={6} fill="#252923" /><text x={370} y={47} fill="#F5F2EB" textAnchor="middle" fontSize={12}>{rt.id} · {modelo(rt.modeloId).modelo}</text></g>}
-      {sws.map((s, i) => { const vl = [...new Set(p.cables.filter(c => c.destino === s.id).map(c => p.dispositivos.find(d => d.id === c.origen)?.vlan).filter(v => v !== undefined))] as number[]
-        return <g key={s.id}>
-          <line x1={370} y1={64} x2={sx(i) + 80} y2={130} stroke="#C46B49" strokeWidth={2} /><text x={(370 + sx(i) + 80) / 2} y={96} fontSize={10} fill="#6b665c">trunk</text>
-          <rect x={sx(i)} y={130} width={160} height={44} rx={6} fill="#E6D7C8" stroke="#252923" onClick={() => select(s.id)} style={{ cursor: 'pointer' }} />
-          <text x={sx(i) + 80} y={150} textAnchor="middle" fontSize={12}>{s.id}</text><text x={sx(i) + 80} y={166} textAnchor="middle" fontSize={10}>{puertosUsados(p, s.id)}/{modelo(s.modeloId).puertos} puertos</text>
-          {vl.map((v, k) => <g key={v}><line x1={sx(i) + 80} y1={174} x2={sx(i) - 40 + k * 90} y2={240} stroke={VC[k % 6]} /><rect x={sx(i) - 80 + k * 90} y={240} width={80} height={40} rx={6} fill={VC[k % 6]} /><text x={sx(i) - 40 + k * 90} y={264} textAnchor="middle" fontSize={11} fill="#fff">VLAN {v} · access</text></g>)}
+  const { p, select, sel, fallas, editarRed, ping: pg, setPing } = useStore(); const vs = vlans(p), pr = usePing(), hl = new Set(pr.activo ? pr.r!.saltos.map(s => s.cableId) : [])
+  const infra = p.dispositivos.filter(esInfraRack), ups = enlacesInfra(p), sim = useSim(), { toggleOff } = useStore()
+  const [exp, setExp] = useState<Record<string, boolean>>({}), [hv, setHv] = useState<string | null>(null), PER = 6
+  // Niveles: routers arriba y cada nivel siguiente = equipos a un enlace más de distancia (grafo de enlaces explícitos). Sin enlace: última fila.
+  const nivel: Record<string, number> = {}, cola = infra.filter(d => modelo(d.modeloId).categoria === 'router').map(d => d.id); cola.forEach(i => (nivel[i] = 0))
+  while (cola.length) { const v = cola.shift()!; for (const c of ups) { const w = c.origen === v ? c.destino : c.destino === v ? c.origen : null; if (w && nivel[w] === undefined) { nivel[w] = nivel[v] + 1; cola.push(w) } } }
+  const maxN = Math.max(-1, ...Object.values(nivel)), filas: string[][] = Array.from({ length: maxN + 2 }, () => [])
+  infra.forEach(d => filas[nivel[d.id] ?? maxN + 1].push(d.id))
+  /** Equipos finales (con VLAN) conectados por cable de datos a cada switch, agrupados por VLAN. */
+  const grupos = (id: string) => { const m = new Map<number, { d: Dispositivo; c: Cable }[]>()
+    for (const c of p.cables) if (c.destino === id && c.medio !== 'power') { const d = p.dispositivos.find(x => x.id === c.origen); if (d && !esInfraRack(d) && d.vlan !== undefined) m.set(d.vlan, [...(m.get(d.vlan) ?? []), { d, c }]) }
+    return [...m.entries()].sort((x, y) => x[0] - y[0]) }
+  const abiertos = (id: string) => grupos(id).flatMap(([v, l]) => (exp[id + '|' + v] ? l.map(x => ({ ...x, v })) : []))
+  const slotW = (id: string) => { const n = abiertos(id).length; return Math.max(200, grupos(id).length * 90 + 60, n ? Math.min(n, PER) * 100 + 20 : 0) }
+  const extra = (id: string) => { const n = abiertos(id).length; return n ? Math.ceil(n / PER) * 38 + 16 : 0 }
+  const pos: Record<string, { x: number; y: number }> = {}, anchoFila = filas.map(f => f.reduce((a, id) => a + slotW(id), 0)), ancho = Math.max(760, ...anchoFila.map(w => w + 40))
+  let yy = 20; filas.forEach((f, r) => { if (!f.length) return; let x = (ancho - anchoFila[r]) / 2; f.forEach(id => { pos[id] = { x: x + (slotW(id) - 160) / 2, y: yy }; x += slotW(id) }); yy += 150 + Math.max(0, ...f.map(extra)) })
+  const alto = yy + 10
+  const elegir = (id: string) => { select(id); if (pg.pick) setPing({ [pg.pick]: id, pick: '', sent: null }) }
+  const marca = (id: string) => (pg.o === id ? 'ORIGEN' : pg.d === id ? 'DESTINO' : '')
+  const Poder = ({ id, x, y, r }: { id: string; x: number; y: number; r: number }) => <g onClick={e => { e.stopPropagation(); toggleOff(id) }} style={{ cursor: 'pointer' }}><title>{fallas.off.includes(id) ? 'Encender (falla simulada)' : 'Apagar (falla simulada)'}</title><circle cx={x} cy={y} r={r} fill={fallas.off.includes(id) ? '#B3321F' : '#fff'} stroke="#252923" strokeWidth={1} /><text x={x} y={y + r * 0.4} textAnchor="middle" fontSize={r * 1.3} fill={fallas.off.includes(id) ? '#fff' : '#252923'} pointerEvents="none">⏻</text></g>
+  return <div className="pad" style={{ maxWidth: 1200 }}><h1>Topología lógica</h1><PanelPing />
+    <p className="note">Haz clic en cualquier parte de un equipo o enlace para seleccionarlo y abrir el inspector; pulsa un bloque de VLAN (▸) para ver sus equipos finales conectados. ⏻ apaga o enciende un equipo (falla simulada).</p>
+    <div style={{ overflowX: 'auto' }}><svg width={ancho} height={alto} style={{ background: '#FAF9F6', borderRadius: 8, display: 'block' }}>
+      {ups.map(c => { const a = pos[c.origen], z = pos[c.destino]; if (!a || !z) return null; const cut = fallas.cut.includes(c.id), s = sel === c.id, h = hv === c.id, on = hl.has(c.id)
+        return <g key={c.id} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+          <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke="transparent" strokeWidth={16} />
+          <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke={cut ? '#B3321F' : on ? '#1F6FB2' : '#C46B49'} strokeWidth={s || on || h ? 4 : 2} strokeDasharray={cut ? '6 4' : undefined} pointerEvents="none" />
+          <text x={(a.x + z.x) / 2 + 84} y={(a.y + z.y + 44) / 2} fontSize={10} fill="#6b665c" pointerEvents="none">{c.medio} · p{c.pOrigen ?? '?'}→p{c.pDestino ?? '?'}{cut ? ' · desconectado' : ''}</text></g> })}
+      {infra.map(d => { const m = modelo(d.modeloId), q = pos[d.id], sw = m.categoria === 'switch', fin = !(d.id in nivel), gs = sw ? grupos(d.id) : [], ab = abiertos(d.id), c0 = Math.min(ab.length, PER), gx = q.x + 80 - (c0 * 100) / 2
+        const col = (v: number) => VC[gs.findIndex(g => g[0] === v) % 6]
+        return <g key={d.id}>
+          {ab.map(({ d: e, c }, i) => { const ex = gx + (i % PER) * 100 + 4, ey = q.y + 124 + Math.floor(i / PER) * 38, cut = fallas.cut.includes(c.id)
+            return <g key={'l' + c.id} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+              <line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke="transparent" strokeWidth={10} /><line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke={cut ? '#B3321F' : hv === c.id || sel === c.id ? '#1F6FB2' : '#B5714B'} strokeWidth={hv === c.id || sel === c.id ? 2.5 : 1} strokeDasharray={cut ? '5 3' : undefined} opacity={0.8} pointerEvents="none" /></g> })}
+          <g onClick={() => elegir(d.id)} onPointerEnter={() => setHv(d.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+            <rect x={q.x} y={q.y} width={160} height={44} rx={6} fill={m.categoria === 'switch' ? '#E6D7C8' : '#252923'} stroke={marca(d.id) ? '#1F6FB2' : fin ? '#B3321F' : '#252923'} strokeWidth={marca(d.id) || hv === d.id || sel === d.id ? 3 : 1} strokeDasharray={fin ? '5 3' : undefined} />
+            <text x={q.x + 80} y={q.y + 19} textAnchor="middle" fontSize={12} fill={sw ? '#252923' : '#F5F2EB'} pointerEvents="none">{d.id}{fin ? ' · sin enlace' : ''}{marca(d.id) ? ' · ' + marca(d.id) : ''}</text><text x={q.x + 80} y={q.y + 35} textAnchor="middle" fontSize={10} fill={sw ? '#252923' : '#F5F2EB'} pointerEvents="none">{m.categoria === 'router' ? m.modelo : m.categoria === 'firewall' ? 'firewall' : `${puertosUsados(p, d.id)}/${m.puertos} puertos`}</text></g>
+          <Poder id={d.id} x={q.x + 150} y={q.y + 10} r={7} />
+          {gs.map(([v, l], k) => { const abierto = !!exp[d.id + '|' + v]; return <g key={v} onClick={() => setExp(x => ({ ...x, [d.id + '|' + v]: !abierto }))} style={{ cursor: 'pointer' }}><line x1={q.x + 80} y1={q.y + 44} x2={q.x - 40 + k * 90 + 40} y2={q.y + 75} stroke={VC[k % 6]} pointerEvents="none" /><rect x={q.x - 40 + k * 90} y={q.y + 75} width={80} height={36} rx={6} fill={VC[k % 6]} stroke={abierto ? '#252923' : 'none'} strokeWidth={2} /><text x={q.x + k * 90} y={q.y + 91} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{abierto ? '▾' : '▸'} VLAN {v}</text><text x={q.x + k * 90} y={q.y + 104} textAnchor="middle" fontSize={9} fill="#fff" pointerEvents="none">{l.length} equipo{l.length === 1 ? '' : 's'}</text></g> })}
+          {ab.map(({ d: e, v }, i) => { const ex = gx + (i % PER) * 100 + 4, ey = q.y + 124 + Math.floor(i / PER) * 38, mal = sim.estado[e.id] && sim.estado[e.id] !== 'ok', mk = marca(e.id)
+            return <g key={e.id} onClick={() => elegir(e.id)} onPointerEnter={() => setHv(e.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
+              <rect x={ex} y={ey} width={92} height={30} rx={5} fill={col(v)} stroke={mk ? '#1F6FB2' : mal ? '#B3321F' : '#252923'} strokeWidth={mk || hv === e.id || sel === e.id ? 3 : mal ? 2 : 0.6} strokeDasharray={mal && !mk ? '4 3' : undefined} />
+              <text x={ex + 46} y={ey + 13} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{e.id}{mk ? ' · ' + mk[0] : ''}</text><text x={ex + 46} y={ey + 25} textAnchor="middle" fontSize={8} fill="#fff" pointerEvents="none">{e.ip ?? 'sin IP'}{mal ? ' ✕' : ''}</text>
+              <Poder id={e.id} x={ex + 86} y={ey + 6} r={6} /></g> })}
         </g> })}
-    </svg>
+    </svg></div>
     <h3>VLAN y direccionamiento IPv4</h3>
-    <table><thead><tr><th>VLAN</th><th>Subred</th><th>Hosts</th><th>Requeridos (+crecimiento)</th><th>Capacidad</th><th>Estado</th></tr></thead><tbody>
-      {vs.map(v => <tr key={v.vlan}><td>{v.vlan}</td><td>{v.subred}</td><td>{v.hosts}</td><td>{v.requeridos}</td><td>{v.capacidad}</td><td><Pill e={v.ok ? 'cumple' : 'no_cumple'} /></td></tr>)}</tbody></table>
-    <p className="note">Topología derivada del inventario (VLAN 10 usuarios, 20 WiFi/invitados, 30 cámaras: asignación de demostración). Modelo lógico por grafos; no emula protocolos.</p></div>
+    <table><thead><tr><th>VLAN</th><th>Subred (editable)</th><th>Gateway</th><th>Hosts</th><th>Requeridos (+crecimiento)</th><th>Capacidad</th><th>Estado</th></tr></thead><tbody>
+      {vs.map(v => <tr key={v.vlan}><td>{v.vlan}</td><td>{v.red}/<input type="number" min={1} max={32} defaultValue={v.prefijo} key={v.vlan + '|' + v.prefijo} style={{ width: 48 }} onBlur={e => +e.target.value !== v.prefijo && editarRed(v.vlan, { prefijo: +e.target.value })} /></td><td><input defaultValue={v.gateway} key={v.vlan + '|' + v.gateway} style={{ width: 110 }} onBlur={e => e.target.value.trim() !== v.gateway && editarRed(v.vlan, { gateway: e.target.value })} /></td><td>{v.hosts}</td><td>{v.requeridos}</td><td>{v.capacidad}</td><td><Pill e={v.ok ? 'cumple' : 'no_cumple'} /></td></tr>)}</tbody></table>
+    <p className="note">Topología derivada del inventario y de los enlaces explícitos entre equipos de infraestructura (haz clic en un enlace para consultarlo, cortarlo o eliminarlo). VLAN 10 usuarios, 20 WiFi/invitados, 30 cámaras: asignación de demostración. Modelo por grafos; no emula protocolos.</p></div>
 }
 
 export function Comparador() {

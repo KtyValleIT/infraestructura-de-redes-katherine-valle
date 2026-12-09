@@ -1,3 +1,4 @@
+import { conEnlacesInfra } from './enlaces'
 import type { Proyecto } from './types'
 const KEY = 'nexora.proyecto.v1'
 export interface Guardado { version: 1; esc: string; guardadoEn: string; p: Proyecto; lienzo?: 2 } // lienzo:2 = guardado con el redimensionado actual (el contenido no se estira)
@@ -7,7 +8,7 @@ export function deserializar(txt: string): Guardado | null {
   try {
     const g = JSON.parse(txt) as Guardado
     if (g.version !== 1 || !g.p || !Array.isArray(g.p.racks) || !Array.isArray(g.p.dispositivos) || !Array.isArray(g.p.cables)) return null
-    return g
+    return { ...g, p: conEnlacesInfra(g.p) } // proyectos guardados antes de la Etapa 2: se completan puertos y uplinks explícitos (una sola vez) sin tocar lo ya asignado
   } catch { return null }
 }
 export const guardarLocal = (p: Proyecto, esc: string) => { try { localStorage.setItem(KEY, serializar(p, esc)) } catch { /* cuota o modo privado */ } }

@@ -27,6 +27,7 @@ export function Resumen() {
     <p className="note">Herramienta de apoyo al diseño y auditoría preliminar. No constituye certificación ANSI/TIA, ISO, IEEE ni SEC.</p>
   </div>
 }
+const CLASE: Record<string, string> = { normativo: 'Incumplimiento normativo', fabricante: 'Incompatibilidad técnica', conectividad: 'Pérdida de conectividad', cliente: 'Requisito del cliente', configuracion: 'Configuración', diseno: 'Criterio de diseño' }
 export function Auditoria() {
   const { p, localizar, setVista, corregirRecorrido, setNivel, select } = useStore(); const hs = validar(p), r = resumen(hs)
   const orden = { no_cumple: 0, advertencia: 1, pendiente: 2, cumple: 3, na: 4 } as const
@@ -36,7 +37,7 @@ export function Auditoria() {
     <table><thead><tr><th>Código</th><th>Elemento</th><th>Criterio</th><th>Calculado</th><th>Límite</th><th>Resultado</th><th>Acción</th></tr></thead><tbody>
       {[...hs].sort((a, b) => orden[a.estado] - orden[b.estado]).map(h => <tr key={h.codigo}>
         <td>{h.codigo}</td><td>{h.elemento}</td>
-        <td>{h.criterio}<div className="note">{h.explicacion} {h.estado !== 'cumple' && h.recomendacion}</div></td>
+        <td>{h.criterio}<div className="note"><b>{CLASE[h.tipo] ?? h.tipo}</b> · {h.explicacion} {h.estado !== 'cumple' && h.recomendacion}</div></td>
         <td>{h.calculado ?? '—'} {h.unidad}</td><td>{h.limite ?? '—'}</td><td><Pill e={h.estado} /></td>
         <td>{h.estado === 'no_cumple' && <>
           <button className="btn" onClick={() => { if (!localizar(h.elemento)) { select(h.elemento); setVista('3d'); setNivel(1) } }}>Localizar</button>{' '}

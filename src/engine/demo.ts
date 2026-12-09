@@ -1,3 +1,4 @@
+import { conEnlacesInfra } from './enlaces'
 import type { Cable, Dispositivo, Proyecto } from './types'
 
 export type Escenario = 'ok' | 'fallas'
@@ -18,6 +19,7 @@ export function demoProyecto(esc: Escenario): Proyecto {
     sw1,
     { id: 'P02-SW01', modeloId: 'sw-tplink-2428p', piso: 1, x: 2, z: 2, rackId: 'RACK-01', uPos: 10, etiqueta: 'P02-SW01' },
     { id: 'P01-PP01', modeloId: 'pp-24', piso: 1, x: 2, z: 2, rackId: 'RACK-01', uPos: 14, etiqueta: 'P01-PP01' },
+    { id: 'P02-PP01', modeloId: 'pp-24', piso: 1, x: 2, z: 2, rackId: 'RACK-01', uPos: 16, etiqueta: 'P02-PP01' },
     { id: 'P01-RT01', modeloId: 'rt-mikrotik', piso: 1, x: 2, z: 2, rackId: 'RACK-01', uPos: 8, etiqueta: 'P01-RT01' },
     { id: 'UPS-01', modeloId: fallas ? 'ups-450' : 'ups-3000', piso: 1, x: 2, z: 2, rackId: 'RACK-01', uPos: fallas ? 1 : 1, etiqueta: 'UPS-01' },
   ]
@@ -44,9 +46,9 @@ export function demoProyecto(esc: Escenario): Proyecto {
     cables.push({ id: 'CBL-P01-024', medio: 'cat6', origen: far.id, destino: 'P02-SW01', ruta: r2.map(p => p), reservaM: 3, patchM: 8 })
     devs.push(ws('P01-PC1', 1, 2, 2)) // IP duplicada abajo
   }
-  return {
+  return conEnlacesInfra({
     nombre: fallas ? 'Demo · Escenario con incumplimientos' : 'Demo · Oficina Andes (ficticia)', cliente: 'Empresa ficticia (datos de demostración)', demo: true,
     racks: [{ id: 'RACK-01', piso: 1, x: 2, z: 2, uTotal: fallas ? 12 : 24, maxKg: 80, profundidadMm: 600 }],
     dispositivos: devs, cables, tarifaCLPkWh: 150, presupuestoClienteCLP: 12000000, upsId: fallas ? 'ups-450' : 'ups-3000', upsDeviceId: 'UPS-01', crecimiento: 0.3,
-  }
+  })
 }

@@ -7,8 +7,9 @@ const eq = generar(parseReq(TXT), 'equilibrado'), em = generar(parseReq(TXT), 'e
 const swP1 = eq.dispositivos.find(d => d.id === 'P01-SW01')!.id
 describe('simulación', () => {
   it('sin fallas todo opera', () => expect(simular(eq, SIN_FALLAS).afectados).toEqual([]))
-  it('apagar un switch deja sin enlace a sus equipos y a nadie más', () => {
-    const s = simular(eq, { ...SIN_FALLAS, off: [swP1] }); const esperados = eq.cables.filter(c => c.destino === swP1).map(c => c.origen).sort()
+  it('apagar un switch de acceso deja sin enlace a sus equipos y a nadie más (el núcleo se prueba en la Etapa 3)', () => {
+    const hoja = eq.dispositivos.find(d => /-SW\d+$/.test(d.id) && d.id !== swP1)?.id ?? swP1
+    const s = simular(eq, { ...SIN_FALLAS, off: [hoja] }); const esperados = eq.cables.filter(c => c.destino === hoja && !c.origen.includes('SW')).map(c => c.origen).sort()
     expect(s.afectados.sort()).toEqual(esperados); expect(s.afectados.length).toBeGreaterThan(0)
   })
   it('desconectar un cable afecta solo a su origen', () => {

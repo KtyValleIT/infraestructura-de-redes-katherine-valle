@@ -2,13 +2,14 @@ export type Medio = 'cat5e' | 'cat6' | 'cat6a' | 'smf' | 'mmf' | 'power'
 export type Origen = 'demo' | 'usuario' | 'estimado' | 'referencial'
 
 export interface ModeloComercial {
-  id: string; categoria: 'switch' | 'router' | 'ap' | 'ups' | 'pdu' | 'patch' | 'firewall' | 'organizador'
+  id: string; categoria: 'switch' | 'router' | 'ap' | 'ups' | 'pdu' | 'patch' | 'firewall' | 'organizador' | 'servidor' | 'bateria'
   fabricante: string; modelo: string
   u: number; pesoKg: number; profundidadMm: number
   puertos: number; velocidadMbps: number
   poeBudgetW: number; consumoW: number; // consumo propio, SIN PoE entregado
-  capVA?: number; capW?: number; // UPS
+  capVA?: number; capW?: number; bateriaWh?: number // UPS / módulo de baterías (energía nominal)
   alcanceM?: number; usuarios?: number // AP
+  sfp?: number // puertos de fibra (SFP) del switch / router
   precioCLPNeto: number; precioOrigen: Origen
   fuente: string; verificado: boolean
 }
@@ -17,10 +18,11 @@ export interface Dispositivo {
   id: string; modeloId: string; piso: number; x: number; z: number
   rackId?: string; uPos?: number // U inferior ocupada (1 = abajo)
   cargaPoeW?: number // PD: demanda PoE de un dispositivo final
-  ip?: string; prefijo?: number; vlan?: number; etiqueta: string
+  ip?: string; prefijo?: number; vlan?: number; gateway?: string; etiqueta: string // gateway: solo si difiere del de la VLAN
 }
 export interface Cable {
   id: string; medio: Medio; origen: string; destino: string
+  pOrigen?: number; pDestino?: number; ppId?: string; ppPuerto?: number // puertos individuales (RJ45 o SFP según medio) y puerto del patch panel; opcionales: proyectos antiguos se completan al cargar
   ruta: [number, number, number][] // metros (x, y, z) recorrido físico
   reservaM: number; patchM: number // reserva instalación y patch cords (extremos)
 }
@@ -38,9 +40,15 @@ export interface Proyecto {
   huella?: { w: number; d: number } // lienzo (m), igual para todos los pisos; si falta: 24 × 14 m
   plantas?: PlantaPiso[] // si falta, se usa la planta tipo estimada 24 × 14 m
   supuestos?: string[]; textoOriginal?: string; perfil?: string
+  redes?: Red[]
+  infraV?: number // 1 = enlaces de infraestructura (uplinks) explícitos en `cables`; sin la marca se migran una sola vez al cargar
+  requisitos?: Requisitos // lo que el cliente declaró y el generador dimensionó (para validar)
 }
+/** Red IPv4 de una VLAN (fuente de verdad del direccionamiento). Si el proyecto no la guarda se deriva de sus equipos. */
+export interface Red { vlan: number; red: string; prefijo: number; gateway: string; nombre?: string }
+export interface Requisitos { servidores?: number; puntosRed?: number; habitaciones?: number; vlans?: number; autonomiaMin?: number; firewall?: boolean; redundancia?: boolean }
 export type Estado = 'cumple' | 'advertencia' | 'no_cumple' | 'pendiente' | 'na'
-export type Tipo = 'normativo' | 'fabricante' | 'configuracion' | 'cliente' | 'diseno'
+export type Tipo = 'normativo' | 'fabricante' | 'configuracion' | 'cliente' | 'diseno' | 'conectividad'
 export interface Hallazgo {
   codigo: string; elemento: string; criterio: string; tipo: Tipo; estado: Estado
   calculado: number | null; limite: number | null; unidad: string

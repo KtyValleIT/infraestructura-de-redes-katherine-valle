@@ -51,7 +51,7 @@ export default function Informes() {
       <p className="note">Los 14 enlaces más largos. Límites convencionales de cobre: 90 m permanente / 100 m canal. Longitud = recorrido físico modelado + reserva.</p></>,
     energia: <><p>Carga {u.w.toFixed(0)} W / {u.va.toFixed(0)} VA (FP {u.fp} supuesto). PoE entregado ({m.poeW} W) contado una vez. Consumo {kwhMes(u.w).toFixed(0)} kWh/mes = {clp(costoEnergiaMes(p))}/mes a {p.tarifaCLPkWh} CLP/kWh.</p>
       <p>Disipación térmica en rack: {m.propioW} W × {BTU_POR_W} = {m.btuh.toFixed(0)} BTU/h. Estimación; no es estudio de climatización.</p></>,
-    red: <table><thead><tr><th>VLAN</th><th>Subred</th><th>Hosts</th><th>Requeridos</th><th>Capacidad</th></tr></thead><tbody>{vlans(p).map(v => <tr key={v.vlan}><td>{v.vlan}</td><td>{v.subred}</td><td>{v.hosts}</td><td>{v.requeridos}</td><td>{v.capacidad}</td></tr>)}</tbody></table>,
+    red: <table><thead><tr><th>VLAN</th><th>Subred</th><th>Gateway</th><th>Hosts</th><th>Requeridos</th><th>Capacidad</th></tr></thead><tbody>{vlans(p).map(v => <tr key={v.vlan}><td>{v.vlan}</td><td>{v.subred}</td><td>{v.gateway}</td><td>{v.hosts}</td><td>{v.requeridos}</td><td>{v.capacidad}</td></tr>)}</tbody></table>,
     presupuesto: <><table><thead><tr><th>Descripción</th><th>Cant.</th><th>P. unit.</th><th>Subtotal</th></tr></thead><tbody>{b.lineas.map((l, i) => <tr key={i}><td>{l.desc}</td><td>{l.cant} {l.unidad}</td><td>{clp(l.unit)}</td><td>{clp(l.sub)}</td></tr>)}</tbody></table>
       <p>Neto {clp(b.neto)} · IVA 19 % {clp(b.iva)} · <b>Total {clp(b.total)}</b></p><p className="note">Precios estimados, no son cotizaciones oficiales.</p></>,
     validacion: <><p>{r.total} criterios: {r.cumple} cumplen, {r.no} no cumplen, {r.adv} advertencias, {r.pend} pendientes.</p>
