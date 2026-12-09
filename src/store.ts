@@ -37,6 +37,7 @@ interface S {
   editar: boolean; setEditar: (b: boolean) => void
   arrastre: Arrastre | null; setArrastre: (a: Arrastre | null) => void; soltar: () => void
   herramienta: Herramienta; setHerramienta: (h: Herramienta) => void
+  rutaEd: boolean; setRutaEd: (b: boolean) => void; rutaDrag: boolean; setRutaDrag: (b: boolean) => void // edición gráfica del recorrido (2D)
   conexion: Conexion; setConexion: (c: Partial<Conexion>) => void; elegirConexion: (id: string) => void; iniciarConexion: (origen?: string) => void; confirmarConexion: () => string | null; fijarVias: (cableId: string, via: [number, number][]) => string | null
   redimensionar: (w: number, d: number, ancla?: 'centro' | 'esquina') => string | null; ajustarContenido: () => string | null; nuevoBlanco: (w: number, d: number) => void
   trazar: (piso: number, x1: number, z1: number, x2: number, z2: number) => void; renombrar: (id: string, nombre: string) => void
@@ -101,7 +102,8 @@ export const useStore = create<S>((set, get) => ({
   soltar: () => { const a = get().arrastre; if (!a) return
     if (a.mov) { const x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2; set(s => hist(s, a.rack ? moverRackE(s.p, a.id, x, z) : moverFinal(s.p, a.id, x, z))) }
     set({ arrastre: null, sel: a.id }) },
-  herramienta: null, setHerramienta: h => set(s => ({ herramienta: h, ...(h === 'cable' && s.herramienta !== 'cable' ? { conexion: CONEXION0 } : {}) })),
+  herramienta: null, setHerramienta: h => set(s => ({ herramienta: h, ...(h ? { rutaEd: false } : {}), ...(h === 'cable' && s.herramienta !== 'cable' ? { conexion: CONEXION0 } : {}) })),
+  rutaEd: false, setRutaEd: b => set({ rutaEd: b, ...(b ? { herramienta: null, candidatos: null } : {}) }), rutaDrag: false, setRutaDrag: b => set({ rutaDrag: b }),
   conexion: CONEXION0, setConexion: c => set(s => ({ conexion: { ...s.conexion, ...c } })),
   iniciarConexion: origen => set(s => ({ editar: true, herramienta: 'cable', conexion: { ...CONEXION0, origen: origen ?? null }, ...(s.vista === 'plano' || s.vista === '3d' ? {} : { vista: 'plano' as Vista }), candidatos: null })),
   elegirConexion: id => { const s = get(); if (s.herramienta !== 'cable') return; const c = s.conexion
@@ -139,7 +141,7 @@ export const useStore = create<S>((set, get) => ({
   ver3d: [], setVer3d: n => set({ ver3d: n }),
   capturas: [],
   capturar: () => { const c = document.querySelector('.main canvas') as HTMLCanvasElement | null; if (!c) return false
-    try { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d')!; g.fillStyle = '#F5F2EB'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); const url = o.toDataURL('image/jpeg', 0.85); set(s => ({ capturas: [...s.capturas, url].slice(-6) })); return true } catch { return false } },
+    try { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d')!; g.fillStyle = '#F4F5F7'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); const url = o.toDataURL('image/jpeg', 0.85); set(s => ({ capturas: [...s.capturas, url].slice(-6) })); return true } catch { return false } },
   borrarCaptura: i => set(s => ({ capturas: s.capturas.filter((_, k) => k !== i) })),
   past: [], future: [],
   undo: () => set(s => (s.past.length ? { p: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.p, ...s.future], sel: selValida(s.past[s.past.length - 1], s.sel) } : s)),

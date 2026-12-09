@@ -107,7 +107,7 @@ function AlturasPisos() {
         <div>Este cambio puede afectar:</div>
         <ul style={{ margin: '4px 0 4px 16px', padding: 0 }}><li>Recorridos verticales del cableado</li><li>Longitudes y costos de enlaces</li><li>Cobertura WiFi dentro del piso y entre pisos</li><li>Posición de AP y cámaras de techo</li><li>Auditoría técnica</li></ul>
         <div>Se recalcularán {imp.cablesAfectados} cable(s) ({imp.deltaM >= 0 ? '+' : ''}{fm1(imp.deltaM)} m de canal en total){imp.muros ? `; ${imp.muros} muro(s) se ajustan a la nueva altura` : ''}. Los pisos superiores suben o bajan con sus elementos y conservan su distribución horizontal.</div>
-        {imp.excedidos.length > 0 && <div style={{ color: '#B3321F' }}>Atención: {imp.excedidos.length} enlace(s) de cobre superarían los límites de 90 m permanente o 100 m de canal ({imp.excedidos.slice(0, 4).join(', ')}{imp.excedidos.length > 4 ? '…' : ''}).</div>}</>}
+        {imp.excedidos.length > 0 && <div style={{ color: '#DC2626' }}>Atención: {imp.excedidos.length} enlace(s) de cobre superarían los límites de 90 m permanente o 100 m de canal ({imp.excedidos.slice(0, 4).join(', ')}{imp.excedidos.length > 4 ? '…' : ''}).</div>}</>}
       <div className="pop-r">{!imp.error && <button className="btn p" onClick={() => { const e = cambiarAltura(pend.piso, pend.alto, pend.losa); if (e) setErr(e); else { setErr(''); setPend(null) } }}>Aplicar y recalcular</button>}<button className="btn" onClick={() => { setPend(null); setErr(''); setVer(x => x + 1) }}>Cancelar</button></div>
     </div>}
     {err && <div className="warn">{err}</div>}

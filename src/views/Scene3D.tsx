@@ -19,7 +19,7 @@ import { altoInterior, altoMuro, cotaPiso } from '../engine/alturas'
 import { espesorVisual } from '../engine/wifi'
 
 const UH = 0.04445
-export const COLOR: Record<string, string> = { cat5e: '#A39E94', cat6: '#C46B49', cat6a: '#849580', smf: '#D5BD91', mmf: '#9A8CC4', power: '#6B7F8C' }
+export const COLOR: Record<string, string> = { cat5e: '#71717A', cat6: '#2563EB', cat6a: '#0F766E', smf: '#7C3AED', mmf: '#C026D3', power: '#52525B' }
 
 // Presets de cámara reutilizables: 5 niveles de zoom sobre la MISMA escena.
 const nivelCam = (nivel: number) => {
@@ -88,7 +88,7 @@ const Muro = ({ a, b, h, y0 = 0, op, vidrio, esp = 0.15, onClick }: { a: [number
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
   if (L < 0.01 || h < 0.01) return null
   return <mesh position={[(a[0] + b[0]) / 2, y0 + h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow onClick={onClick ? e => { e.stopPropagation(); onClick() } : undefined}>
-    <boxGeometry args={[L, h, esp]} /><meshStandardMaterial color={vidrio ? '#BFD3D0' : '#FAF9F6'} emissive={vidrio ? '#000' : '#FAF9F6'} emissiveIntensity={vidrio ? 0 : 0.25} transparent opacity={op} depthWrite={!vidrio} /></mesh>
+    <boxGeometry args={[L, h, esp]} /><meshStandardMaterial color={vidrio ? '#BFD3D0' : '#FFFFFF'} emissive={vidrio ? '#000' : '#FFFFFF'} emissiveIntensity={vidrio ? 0 : 0.25} transparent opacity={op} depthWrite={!vidrio} /></mesh>
 }
 /** Muro del modelo de planta con sus puertas (dintel) y ventanas (antepecho + vidrio + dintel). */
 function MuroPlanta({ m, abs, op, alt }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso['aberturas']; op: number; alt: number }) {
@@ -115,8 +115,8 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
   const devs = p.dispositivos.filter(d => d.piso === n && !d.rackId && (!capas.auditoria || al[d.id]))
   const enRack = useStore(s => inspeccionaRack(s.p, s.sel, s.nivel)), vol = useStore(s => s.wifiUI.vol), fallasW = useStore(s => s.fallas), banda = useStore(s => s.wifiUI.banda), prm = paramsDe(p), emisores = useMemo(() => new Set(capas.wifi ? mapaWifi(p, fallasW, n, banda).aps.map(a => a.id) : []), [p, fallasW, n, banda, capas.wifi])
   return <group position={[0, y, 0]}>
-    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#E3DAC8" /></mesh>
-    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><meshStandardMaterial color={n === 1 ? '#C9B79A' : '#D8C9AF'} /></mesh>
+    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#E5E7EB" /></mesh>
+    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><meshStandardMaterial color={n === 1 ? '#A1A1AA' : '#D4D4D8'} /></mesh>
     {capas.wifi && !enRack && vol !== 'volumen' && <MapaPiso n={n} W={W} D={D} />}
     {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} alt={alt} />)}
     {n !== piso && <></>}
@@ -126,16 +126,16 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
       const q = arrastre?.id === d.id && arrastre.mov ? arrastre : d
       return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(d.id); else select(d.id) }} onPointerOver={e => { e.stopPropagation(); setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
         {(() => { const h = ap ? { p: [0, alt + 0.15, 0], s: [0.45, 0.2, 0.45] } : d.id.includes('CAM') ? { p: [0, alt - 0.2, 0], s: [0.36, 0.42, 0.36] } : { p: [0, 0.59, 0.24], s: [1.3, 1.18, 1.1] } // ajustada al equipo real + margen pequeño
-          return <mesh position={h.p as [number, number, number]} userData={{ dev: true }}><boxGeometry args={h.s as [number, number, number]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />{hover === d.id && <Edges color="#C46B49" raycast={() => null} />}</mesh> })()}
+          return <mesh position={h.p as [number, number, number]} userData={{ dev: true }}><boxGeometry args={h.s as [number, number, number]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />{hover === d.id && <Edges color="#EA580C" raycast={() => null} />}</mesh> })()}
         {!ap && !d.id.includes('CAM') && <>
-          <mesh position={[0, 0.72, 0]} castShadow><boxGeometry args={[1.2, 0.05, 0.6]} /><meshStandardMaterial color="#E0C9A0" /></mesh>
-          <mesh position={[0, 0.95, -0.1]}><boxGeometry args={[0.5, 0.3, 0.03]} /><meshStandardMaterial color="#252923" /></mesh>
-          <mesh position={[0, 0.36, 0.55]}><boxGeometry args={[0.45, 0.05, 0.45]} /><meshStandardMaterial color="#849580" /></mesh></>}
-        {d.id.includes('CAM') && <mesh position={[0, alt - 0.2, 0]}><cylinderGeometry args={[0.07, 0.1, 0.18]} /><meshStandardMaterial color="#252923" /></mesh>}
-        {ap && <mesh position={[0, alt + 0.15, 0]}><cylinderGeometry args={[0.16, 0.16, 0.04]} /><meshStandardMaterial color="#FAF9F6" /></mesh>}
+          <mesh position={[0, 0.72, 0]} castShadow><boxGeometry args={[1.2, 0.05, 0.6]} /><meshStandardMaterial color="#D4D4D8" /></mesh>
+          <mesh position={[0, 0.95, -0.1]}><boxGeometry args={[0.5, 0.3, 0.03]} /><meshStandardMaterial color="#292D32" /></mesh>
+          <mesh position={[0, 0.36, 0.55]}><boxGeometry args={[0.45, 0.05, 0.45]} /><meshStandardMaterial color="#71717A" /></mesh></>}
+        {d.id.includes('CAM') && <mesh position={[0, alt - 0.2, 0]}><cylinderGeometry args={[0.07, 0.1, 0.18]} /><meshStandardMaterial color="#292D32" /></mesh>}
+        {ap && <mesh position={[0, alt + 0.15, 0]}><cylinderGeometry args={[0.16, 0.16, 0.04]} /><meshStandardMaterial color="#FFFFFF" /></mesh>}
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
-        {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#B3321F" /></mesh>}
-        {capas.etiquetas && <HtmlEstable position={[0, 1.4, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'none', fontSize: 10, background: '#FAF9F6', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></HtmlEstable>}
+        {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#DC2626" /></mesh>}
+        {capas.etiquetas && <HtmlEstable position={[0, 1.4, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'none', fontSize: 10, background: '#FFFFFF', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></HtmlEstable>}
         {ap && capas.wifi && !enRack && vol !== 'mapa' && emisores.has(d.id) && <Cobertura ya={alt + 0.15} ra={Math.min(40, radioAbierto(prm, banda, prm.umbrales.aceptable))} rf={Math.min(40, radioAbierto(prm, banda, prm.umbrales.fuerte))} />}
       </group>
     })}
@@ -154,9 +154,9 @@ function HtmlEstable(props: React.ComponentProps<typeof Html>) {
   const c = useThree(s => s.events.connected) as HTMLElement | undefined, portal = useMemo(() => (c ? { current: c } : null), [c])
   return portal ? <Html {...props} portal={portal} /> : null
 }
-const AL = { no_cumple: '#B3321F', advertencia: '#C98A12' }
+const AL = { no_cumple: '#DC2626', advertencia: '#CA8A04' }
 const Badge = ({ a, y = 0 }: { a?: { e: 'no_cumple' | 'advertencia'; txt: string }; y?: number }) => a ? <HtmlEstable position={[0, y, 0]} center zIndexRange={[20, 0]}><div style={{ background: AL[a.e], color: '#fff', fontSize: 11, padding: '1px 6px', borderRadius: 8, whiteSpace: 'nowrap', fontWeight: 700 }}>{a.txt}</div></HtmlEstable> : null
-const cableColor = (c: Cable, bad: Set<string>) => (bad.has(c.id) ? '#B3321F' : COLOR[c.medio])
+const cableColor = (c: Cable, bad: Set<string>) => (bad.has(c.id) ? '#DC2626' : COLOR[c.medio])
 function Pulso({ pts }: { pts: THREE.Vector3[] }) {
   const ref = useRef<THREE.Mesh>(null); const curve = useMemo(() => new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), [pts])
   useFrame(({ clock }) => ref.current?.position.copy(curve.getPoint((clock.elapsedTime * 0.25) % 1)))
@@ -175,7 +175,7 @@ function Cables({ p }: { p: Proyecto }) {
       <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : 1.4} raycast={() => null} />
       <Line points={pts} color="#000" transparent opacity={0} depthWrite={false} lineWidth={18} userData={{ cableId: c.id }} {...(soloHerr ? { raycast: () => null } : {})} onClick={e => { e.stopPropagation(); const ids: string[] = []; for (const i of e.intersections) { if (i.object.userData?.dev) break; const k = i.object.userData?.cableId; if (k && !ids.includes(k)) ids.push(k) }
         if (ids.length > 1) useStore.getState().setCandidatos({ x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, ids }); else { useStore.getState().setCandidatos(null); select(c.id) } }} onPointerOver={e => { e.stopPropagation(); setHover(c.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} />
-      {sel === c.id && [pts[0], pts[pts.length - 1]].map((q, i) => <mesh key={i} position={q}><sphereGeometry args={[0.2]} /><meshBasicMaterial color={i ? '#2F6B8A' : '#3E7C4F'} /></mesh>)}
+      {sel === c.id && [pts[0], pts[pts.length - 1]].map((q, i) => <mesh key={i} position={q}><sphereGeometry args={[0.2]} /><meshBasicMaterial color={i ? '#2563EB' : '#16A34A'} /></mesh>)}
       {traza === c.origen && <Pulso pts={pts} />}
     </group>
   })}{herramienta === 'cable' && prev?.ok && prev.cable && <Line points={v3(prev.cable)} color={COLOR[prev.cable.medio]} lineWidth={4} dashed dashSize={0.3} gapSize={0.18} raycast={() => null} />}</>
@@ -187,9 +187,9 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
   const ds = p.dispositivos.filter(d => d.rackId === r.id)
   return <group position={[q.x, yPiso(p, r.piso, explosion), q.z]}>
     <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(r.id); else select(r.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: r.id, rack: true, piso: r.piso, x: r.x, z: r.z, mov: false }) }}>
-      <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#FAF9F6'} transparent opacity={al ? 0.28 : 0.07} depthWrite={false} /><Edges color={al ? AL[al.e] : '#252923'} /></mesh>
+      <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshStandardMaterial color={al ? AL[al.e] : '#FFFFFF'} transparent opacity={al ? 0.28 : 0.07} depthWrite={false} /><Edges color={al ? AL[al.e] : '#292D32'} /></mesh>
     <group position={[0, h + 0.2, 0]}><Badge a={al} /></group>
-    {Array.from({ length: r.uTotal }, (_, i) => <mesh key={i} position={[0.29, 0.05 + (i + 0.5) * UH, 0.33]}><boxGeometry args={[0.02, 0.002, 0.002]} /><meshBasicMaterial color="#D5BD91" /></mesh>)}
+    {Array.from({ length: r.uTotal }, (_, i) => <mesh key={i} position={[0.29, 0.05 + (i + 0.5) * UH, 0.33]}><boxGeometry args={[0.02, 0.002, 0.002]} /><meshBasicMaterial color="#D4D4D8" /></mesh>)}
     {ds.map(d => <Equipo key={d.id} d={d} p={p} sel={sel === d.id} />)}
   </group>
 }
@@ -201,25 +201,25 @@ function Equipo({ d, p, sel }: { d: Proyecto['dispositivos'][0]; p: Proyecto; se
   const leds = m.categoria === 'switch' ? ledsSwitch(p, sim, fallas, d.id) : []
   const encendido = sim.infraUp[d.id] ?? !fallas.off.includes(d.id), al = useAlertas()[d.id]; const hh = m.u * UH - 0.004
   const y = 0.05 + ((d.uPos ?? 1) - 1) * UH + hh / 2
-  const col = m.categoria === 'ups' ? '#3b3f38' : m.categoria === 'patch' ? '#A39E94' : m.categoria === 'switch' ? '#E6D7C8' : '#C9C3B6'
+  const col = m.categoria === 'ups' ? '#52525B' : m.categoria === 'patch' ? '#71717A' : m.categoria === 'switch' ? '#E5E7EB' : '#A1A1AA'
   const poe = m.categoria === 'switch' ? poeDemandaSwitch(p, d.id) : 0
   const ports = detalle && (m.categoria === 'switch' || m.categoria === 'patch') ? m.puertos : 0
   return <group position={[0, y, 0.1]}>
-    <mesh onClick={e => { e.stopPropagation(); select(d.id) }} onPointerOver={e => { e.stopPropagation(); useStore.getState().setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { useStore.getState().setHover(null); document.body.style.cursor = '' }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel || hovered ? '#C46B49' : '#000'} emissiveIntensity={al ? 0.7 : sel || hovered ? 0.4 : 0} /></mesh>
+    <mesh onClick={e => { e.stopPropagation(); select(d.id) }} onPointerOver={e => { e.stopPropagation(); useStore.getState().setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { useStore.getState().setHover(null); document.body.style.cursor = '' }}><boxGeometry args={[0.6, hh, 0.45]} /><meshStandardMaterial color={col} emissive={al ? AL[al.e] : sel || hovered ? '#EA580C' : '#000'} emissiveIntensity={al ? 0.7 : sel || hovered ? 0.4 : 0} /></mesh>
     <group position={[0, hh * 0.9 + 0.02, 0.3]}><Badge a={al} /></group>
     {Array.from({ length: ports }, (_, i) => {
       const row = i % 2, col2 = Math.floor(i / 2), x = -0.25 + col2 * (0.5 / Math.max(1, ports / 2)) * 1
       const st = m.categoria === 'switch' ? leds[i] : 'off', used = st !== 'off' && st !== undefined
       return <group key={i} position={[x, row ? -hh * 0.18 : hh * 0.12, 0.226]} onClick={e => { e.stopPropagation(); select(`${d.id}-p${i + 1}`) }}>
-        {portSel === i + 1 && <mesh position={[0, 0.002, -0.0015]} renderOrder={5}><boxGeometry args={[0.03, 0.028, 0.003]} /><meshBasicMaterial color="#1F6FB2" transparent opacity={0.9} depthTest={false} /></mesh>}
+        {portSel === i + 1 && <mesh position={[0, 0.002, -0.0015]} renderOrder={5}><boxGeometry args={[0.03, 0.028, 0.003]} /><meshBasicMaterial color="#2563EB" transparent opacity={0.9} depthTest={false} /></mesh>}
         <mesh renderOrder={6}><boxGeometry args={[0.014, 0.011, 0.004]} /><meshStandardMaterial color="#111" depthTest={portSel !== i + 1} /></mesh>
-        {(cerca || portSel > 0) && <HtmlEstable position={[0, row ? -0.013 : 0.015, 0.004]} center distanceFactor={0.7}><div style={{ fontSize: 8, fontWeight: portSel === i + 1 ? 800 : 500, color: portSel === i + 1 ? '#fff' : '#252923', background: portSel === i + 1 ? '#1F6FB2' : '#FAF9F6cc', padding: '0 2px', borderRadius: 2, pointerEvents: 'none', whiteSpace: 'nowrap' }}>{i + 1}</div></HtmlEstable>}
+        {(cerca || portSel > 0) && <HtmlEstable position={[0, row ? -0.013 : 0.015, 0.004]} center distanceFactor={0.7}><div style={{ fontSize: 8, fontWeight: portSel === i + 1 ? 800 : 500, color: portSel === i + 1 ? '#fff' : '#292D32', background: portSel === i + 1 ? '#2563EB' : '#FFFFFFcc', padding: '0 2px', borderRadius: 2, pointerEvents: 'none', whiteSpace: 'nowrap' }}>{i + 1}</div></HtmlEstable>}
         {m.categoria === 'switch' && <mesh position={[0, 0.009, 0.003]}><boxGeometry args={[0.004, 0.003, 0.002]} />
-          <meshStandardMaterial color={used ? (st === 'poe' ? '#E0A800' : '#2ecc71') : '#222'} emissive={used ? (st === 'poe' ? '#E0A800' : '#2ecc71') : '#000'} emissiveIntensity={used ? 2 : 0} /></mesh>}
+          <meshStandardMaterial color={used ? (st === 'poe' ? '#CA8A04' : '#2ecc71') : '#222'} emissive={used ? (st === 'poe' ? '#CA8A04' : '#2ecc71') : '#000'} emissiveIntensity={used ? 2 : 0} /></mesh>}
       </group>
     })}
     {m.categoria !== 'patch' && m.categoria !== 'organizador' && <mesh position={[-0.28, hh * 0.3, 0.226]}><boxGeometry args={[0.01, 0.01, 0.004]} /><meshStandardMaterial color={encendido ? '#2ecc71' : '#222'} emissive={encendido ? '#2ecc71' : '#000'} emissiveIntensity={encendido ? 2 : 0} /></mesh>}
-    <HtmlEstable position={[0.36, 0, 0.25]} distanceFactor={0.9}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FAF9F6cc', padding: '0 3px' }}>{d.id}</div></HtmlEstable>
+    <HtmlEstable position={[0.36, 0, 0.25]} distanceFactor={0.9}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FFFFFFcc', padding: '0 3px' }}>{d.id}</div></HtmlEstable>
   </group>
 }
 /** Crea el renderer con antialias y, si el navegador no logra el contexto WebGL, reintenta con opciones más livianas (sin antialias, bajo consumo). */
@@ -234,9 +234,9 @@ export default function Scene3D() {
   const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion), ver3d = useStore(s => s.ver3d)
   // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
-  return <Canvas shadows={!LIVIANO} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F5F2EB' }}>
+  return <Canvas shadows={!LIVIANO} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F4F5F7' }}>
     <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
-    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#EFE8DA" /></mesh>
+    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#F4F5F7" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
     {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar /><Rig />
     <HtmlEstable position={[0, 0, 0]}><span /></HtmlEstable>

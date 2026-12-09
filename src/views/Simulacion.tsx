@@ -18,7 +18,7 @@ export default function Simulacion() {
       <select value="" onChange={e => e.target.value && toggleCut(e.target.value)}><option value="">Desconectar cable…</option>{p.cables.map(c => <option key={c.id} value={c.id}>{f.cut.includes(c.id) ? '✕ ' : ''}{c.id}</option>)}</select>{' '}
       <button className="btn" onClick={limpiarFallas}>Restablecer todo</button></p>
     {f.cut.length > 0 && <p className="note">Cables desconectados: {f.cut.join(', ')} (clic en el selector para reconectar)</p>}
-    <div className="kpis"><div><b style={{ color: imp.dispositivos ? '#B3321F' : '#3c5a39' }}>{imp.dispositivos}</b><span>Dispositivos afectados</span></div><div><b>{imp.usuarios}</b><span>Puestos de usuario</span></div>
+    <div className="kpis"><div><b style={{ color: imp.dispositivos ? '#DC2626' : '#166534' }}>{imp.dispositivos}</b><span>Dispositivos afectados</span></div><div><b>{imp.usuarios}</b><span>Puestos de usuario</span></div>
       <div><b>{imp.internet ? 'Sí' : 'No'}</b><span>Salida operativa</span></div></div>
     <p className="note">Pérdida de conectividad local (sin enlace o apagados): <b>{perdidas(sim).local}</b> · pérdida de salida hacia otras redes: <b>{perdidas(sim).salida}</b> · el tráfico local entre equipos que conservan un camino sigue disponible aunque falle el router.</p>
     {Object.keys(imp.porServicio).length > 0 && <p>Servicios afectados: {Object.entries(imp.porServicio).map(([k, v]) => `${k} (${v})`).join(' · ')}</p>}

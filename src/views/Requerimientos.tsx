@@ -63,7 +63,7 @@ export default function Requerimientos() {
   const set = (k: keyof Req, v: string) => req && editar(req, k, v === '' ? null : +v)
   const origen = (k: string) => {
     const ev = req?.evidencia?.[k]
-    if (!ev) return req?.candidatos?.[k] ? <span className="note" style={{ color: '#8c1f10' }}>el documento da valores distintos: elige uno</span> : <span className="note">no indicado</span>
+    if (!ev) return req?.candidatos?.[k] ? <span className="note" style={{ color: '#991B1B' }}>el documento da valores distintos: elige uno</span> : <span className="note">no indicado</span>
     const manual = ev.nota === 'manual', literal = !manual && ev.nota !== 'suma'
     return <>{manual ? <span className="note">ajustado por ti</span> : <span className="frag">{literal ? `«${ev.fragmento}»` : ev.fragmento}</span>}
       {ev.pagina !== undefined && <span className="pg">p. {ev.pagina}</span>}{(ev.menciones ?? 1) > 1 && !manual && <span className="pg">{ev.menciones} menciones</span>}
@@ -78,7 +78,7 @@ export default function Requerimientos() {
   return <div className="pad" style={{ maxWidth: 1250 }}><h1>Requerimientos del cliente</h1>
     <p>Describe la necesidad en texto libre o carga el documento del cliente (TXT o PDF). La extracción usa reglas y palabras clave, se ejecuta en tu navegador y no usa IA ni servicios externos: tú revisas y corriges antes de generar.</p>
     <ZonaDocumento doc={doc} detectados={req ? contarDetectados(req) : null} onArchivo={cargarArchivo} onQuitar={() => { turno.current++; setDoc(null) }} />
-    <textarea value={texto} onChange={e => { setTexto(e.target.value); setReq(null); setAprobado(false) }} rows={doc ? 9 : 5} style={{ width: '100%', font: 'inherit', padding: 10, borderRadius: 8, border: '1px solid #A39E94' }}
+    <textarea value={texto} onChange={e => { setTexto(e.target.value); setReq(null); setAprobado(false) }} rows={doc ? 9 : 5} style={{ width: '100%', font: 'inherit', padding: 10, borderRadius: 8, border: '1px solid #71717A' }}
       placeholder="Ej.: Empresa de dos pisos, 60 trabajadores, 45 computadores, ocho cámaras IP, seis access points, red de invitados, telefonía IP, respaldo energético y crecimiento del 30 %" aria-label="Texto de los requerimientos (editable)" />
     <p><button className="btn p" onClick={() => extraer(texto)} disabled={!texto.trim()}>Extraer requerimientos</button>
       <span className="note"> El texto del documento queda aquí, editable; si lo cambias, vuelve a extraer. Los PDF escaneados (solo imagen) requerirían OCR, no incluido por ahora.</span></p>
@@ -92,7 +92,7 @@ export default function Requerimientos() {
       {an.bloqueante && <div className="warn" style={{ margin: '10px 0' }}>No se puede generar: falta {an.faltantes[0]}.</div>}
       {an.contradicciones.length > 0 && <><h3>Contradicciones en el documento</h3>{an.contradicciones.map(m => <div key={m} className="alerta mal">✕ {m}</div>)}</>}
       {an.ambiguos.length > 0 && <><h3>Datos ambiguos</h3>{an.ambiguos.map(m => <div key={m} className="alerta amb">▲ {m}</div>)}</>}
-      <h3>Información faltante y supuestos</h3><ul>{an.faltantes.map(f => <li key={f}>{f}</li>)}{an.advertencias.map(f => <li key={f} style={{ color: '#7a5200' }}>▲ {f}</li>)}</ul>
+      <h3>Información faltante y supuestos</h3><ul>{an.faltantes.map(f => <li key={f}>{f}</li>)}{an.advertencias.map(f => <li key={f} style={{ color: '#854D0E' }}>▲ {f}</li>)}</ul>
       {(detalles.length > 0 || noDimensionados(req!).length > 0) && <><h3>Requerimientos cualitativos detectados</h3>
         <p className="note" style={{ marginTop: 0 }}>Se registran con su fragmento original, y se aplican al diseño cuando el generador puede dimensionarlos (firewall, redundancia de router); el resto queda como advertencia explícita en los supuestos. Pasa el cursor sobre cada uno para ver dónde aparece.</p>
         {GRUPOS.map(([tipo, t]) => { const ds = detalles.filter(d => d.tipo === tipo); return ds.length > 0 && <div className="grupo-d" key={tipo}><b>{t}</b><span className="cs">{ds.map(d => <span key={d.etiqueta} className="chip q" title={`«${d.fragmento}»${d.pagina ? ` · p. ${d.pagina}` : ''}`}>{d.etiqueta}{d.pagina !== undefined && <span className="pg">p. {d.pagina}</span>}</span>)}</span></div> })}

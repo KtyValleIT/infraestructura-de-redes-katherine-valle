@@ -16,16 +16,16 @@ export function PanelWifi() {
   const m = useMemo(() => mapaWifi(p, fallas, piso, b), [p, fallas, piso, b]), aps = apsDe(p)
   useEffect(() => { if (!wifiUI.consulta) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setWifiUI({ consulta: false }); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [wifiUI.consulta, setWifiUI])
   const pt = wifiUI.punto && wifiUI.punto.piso === piso ? consulta(p, fallas, piso, b, wifiUI.punto.x, wifiUI.punto.z) : null
-  return <div style={{ border: '1px solid #d8d3c8', borderRadius: 8, padding: 10, margin: '8px 0', background: '#fff', fontSize: 12.5 }}>
+  return <div style={{ border: '1px solid #D4D4D8', borderRadius: 8, padding: 10, margin: '8px 0', background: '#fff', fontSize: 12.5 }}>
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>Cobertura WiFi estimada · piso {piso}</b>
       {BANDAS.map(x => <button key={x} className={'btn' + (b === x ? ' p' : '')} disabled={x === '5' && !prm.soporta5} onClick={() => setWifiUI({ banda: x, consulta: false })}>{FRECUENCIA_ETQ[x]}</button>)}
-      <span title="Superficie con señal aceptable o mejor en el piso evaluado y la banda elegida"><b>{m.aceptable.toFixed(0)} %</b> cobertura aceptable{m.aceptable < prm.objetivoPct && aps.length > 0 ? <span style={{ color: '#7a5200' }}> (objetivo {prm.objetivoPct} %)</span> : null}</span>
+      <span title="Superficie con señal aceptable o mejor en el piso evaluado y la banda elegida"><b>{m.aceptable.toFixed(0)} %</b> cobertura aceptable{m.aceptable < prm.objetivoPct && aps.length > 0 ? <span style={{ color: '#854D0E' }}> (objetivo {prm.objetivoPct} %)</span> : null}</span>
       <button className={'btn' + (wifiUI.consulta ? ' p' : '')} onClick={() => setWifiUI({ consulta: !wifiUI.consulta })}>{wifiUI.consulta ? 'Haz clic en el plano… (Esc cancela)' : 'Consultar punto'}</button>
       <button className="btn" aria-expanded={!wifiUI.plegado} title={wifiUI.plegado ? 'Mostrar estadísticas, leyenda y parámetros' : 'Ocultar el detalle (la cobertura sigue activa)'} onClick={() => setWifiUI({ plegado: !wifiUI.plegado })} style={{ marginLeft: 'auto' }}>{wifiUI.plegado ? 'Ver detalle ▾' : 'Plegar ▴'}</button></div>
     {!wifiUI.plegado && <>
     <LeyendaWifi />
     <div className="note"><b>{m.aceptable.toFixed(0)} %</b> de la superficie con señal aceptable o mejor · fuerte {m.pct.fuerte.toFixed(0)} % · débil <b>{m.pct.debil.toFixed(0)} %</b> · sin cobertura útil <b>{m.pct.sin.toFixed(0)} %</b> · superposición entre AP {m.solape.toFixed(0)} % · AP emitiendo {m.aps.length}/{aps.length}{m.nota ? ` · ${m.nota}` : ''}
-      {m.aceptable < prm.objetivoPct && aps.length > 0 && <span style={{ color: '#7a5200' }}> · bajo el objetivo de {prm.objetivoPct} %</span>}</div>
+      {m.aceptable < prm.objetivoPct && aps.length > 0 && <span style={{ color: '#854D0E' }}> · bajo el objetivo de {prm.objetivoPct} %</span>}</div>
     {aps.length > 0 && <div className="note">{aps.map(a => { const e = estadoAP(p, fallas, a); return <span key={a.id} style={{ marginRight: 12, whiteSpace: 'nowrap' }}><b>{a.id}</b>{a.piso !== piso ? ` (piso ${a.piso})` : ''}: señal {e.emite ? 'sí' : 'no'} · {e.alimentacion} · red {e.red ? 'sí' : 'no'}</span> })}</div>}
     </>}
     {wifiUI.consulta && !pt && <div className="note">Modo consulta: haz clic en un punto del plano para ver la intensidad estimada.</div>}
@@ -44,5 +44,5 @@ export function PanelWifi() {
       <table style={{ marginTop: 6 }}><thead><tr><th>Material (atenuación por cruce, dB)</th><th>2,4 GHz</th><th>5 GHz</th></tr></thead><tbody>
         {MATERIALES.map(k => <tr key={k}><td>{MATERIAL_ETQ[k]}</td>{BANDAS.map(x => <td key={x}><Num v={prm.atenuacion[k][x]} on={v => editarWifi({ atenuacion: { [k]: { [x]: v } } })} /></td>)}</tr>)}</tbody></table>
       <div className="note">Puertas = madera; ventanas = vidrio. La asignación de material de cada muro está en el inspector del muro (haz clic en él).</div></details>
-    <div className="note" style={{ color: '#7a5200' }}>Estimación simplificada en línea recta, sin reflexiones ni interferencias reales. No es una certificación normativa ni sustituye un estudio de radiofrecuencia profesional.</div></>}</div>
+    <div className="note" style={{ color: '#854D0E' }}>Estimación simplificada en línea recta, sin reflexiones ni interferencias reales. No es una certificación normativa ni sustituye un estudio de radiofrecuencia profesional.</div></>}</div>
 }

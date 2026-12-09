@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
  *  NO son los logotipos ni símbolos registrados de ningún fabricante). Caja de dibujo 24 × 24, centro (12,12). */
 export type TipoIcono = 'router' | 'switch' | 'ap' | 'camara' | 'pc' | 'telefono' | 'impresora' | 'ups' | 'rack' | 'patch' | 'firewall'
 
-const G = '#252923', T = '#C46B49', V = '#849580', B = '#FAF9F6'
+const G = '#292D32', T = '#3F3F46', V = '#71717A', B = '#FFFFFF'
 const flecha = (x1: number, y1: number, x2: number, y2: number, c = B) => {
   const a = Math.atan2(y2 - y1, x2 - x1), l = 3.2
   const p = (d: number) => `${(x2 - l * Math.cos(a + d)).toFixed(2)},${(y2 - l * Math.sin(a + d)).toFixed(2)}`
@@ -23,7 +23,7 @@ const DIBUJOS: Record<TipoIcono, ReactNode> = {
     {flecha(5, 10, 19, 10)}{flecha(19, 14, 5, 14)}
   </>,
   firewall: <>
-    <rect x={2} y={4} width={20} height={16} rx={2} fill="#B3321F" stroke={G} strokeWidth={1.4} />
+    <rect x={2} y={4} width={20} height={16} rx={2} fill="#DC2626" stroke={G} strokeWidth={1.4} />
     <path d="M2 9.3H22M2 14.6H22M9 4V9.3M15 9.3V14.6M9 14.6V20" stroke={B} strokeWidth={1.2} fill="none" />
   </>,
   // Access point: base + ondas
@@ -44,7 +44,7 @@ const DIBUJOS: Record<TipoIcono, ReactNode> = {
     <rect x={3} y={3.5} width={18} height={12} rx={1.5} fill={G} />
     <rect x={4.8} y={5.2} width={14.4} height={8.6} rx={0.6} fill="#DCE5E1" />
     <rect x={10.2} y={15.5} width={3.6} height={2.6} fill={G} />
-    <rect x={6} y={18.1} width={12} height={2.4} rx={1} fill="#A39E94" stroke={G} strokeWidth={0.8} />
+    <rect x={6} y={18.1} width={12} height={2.4} rx={1} fill="#71717A" stroke={G} strokeWidth={0.8} />
   </>,
   // Teléfono IP de escritorio
   telefono: <>
@@ -55,23 +55,23 @@ const DIBUJOS: Record<TipoIcono, ReactNode> = {
   </>,
   impresora: <>
     <rect x={6} y={2.8} width={12} height={6} rx={0.6} fill={B} stroke={G} strokeWidth={1.2} />
-    <rect x={2.5} y={8.4} width={19} height={9} rx={2} fill="#A39E94" stroke={G} strokeWidth={1.3} />
+    <rect x={2.5} y={8.4} width={19} height={9} rx={2} fill="#71717A" stroke={G} strokeWidth={1.3} />
     <rect x={6} y={14} width={12} height={7} rx={0.6} fill={B} stroke={G} strokeWidth={1.2} />
     <circle cx={18.4} cy={11.4} r={1} fill={V} />
   </>,
   ups: <>
-    <rect x={2} y={4} width={20} height={16} rx={2.4} fill="#3b3f38" stroke={G} strokeWidth={1.3} />
-    <polygon points="13.4,6.4 7.6,13.2 11.4,13.2 10.4,17.8 16.4,10.8 12.4,10.8" fill="#D5BD91" />
+    <rect x={2} y={4} width={20} height={16} rx={2.4} fill="#52525B" stroke={G} strokeWidth={1.3} />
+    <polygon points="13.4,6.4 7.6,13.2 11.4,13.2 10.4,17.8 16.4,10.8 12.4,10.8" fill="#D4D4D8" />
   </>,
   patch: <>
-    <rect x={1.5} y={7} width={21} height={10} rx={1.5} fill="#A39E94" stroke={G} strokeWidth={1.3} />
+    <rect x={1.5} y={7} width={21} height={10} rx={1.5} fill="#71717A" stroke={G} strokeWidth={1.3} />
     {Array.from({ length: 6 }, (_, i) => <rect key={i} x={3.6 + i * 3.1} y={10} width={2.2} height={4} fill={G} />)}
   </>,
   // Rack: elevación frontal con ranuras y LED
   rack: <>
-    <rect x={5} y={1.5} width={14} height={21} rx={1.4} fill="#3b3f38" stroke={G} strokeWidth={1.4} />
-    {[0, 1, 2, 3].map(i => <rect key={i} x={6.8} y={3.6 + i * 4.4} width={10.4} height={3} rx={0.5} fill={i === 1 ? V : '#E6D7C8'} />)}
-    <circle cx={8.2} cy={5.1} r={0.6} fill="#2ecc71" /><circle cx={8.2} cy={9.5} r={0.6} fill="#E0A800" />
+    <rect x={5} y={1.5} width={14} height={21} rx={1.4} fill="#52525B" stroke={G} strokeWidth={1.4} />
+    {[0, 1, 2, 3].map(i => <rect key={i} x={6.8} y={3.6 + i * 4.4} width={10.4} height={3} rx={0.5} fill={i === 1 ? V : '#E5E7EB'} />)}
+    <circle cx={8.2} cy={5.1} r={0.6} fill="#2ecc71" /><circle cx={8.2} cy={9.5} r={0.6} fill="#CA8A04" />
   </>,
 }
 

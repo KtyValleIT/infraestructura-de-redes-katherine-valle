@@ -18,17 +18,17 @@ export function plantaTipo(piso: number): PlantaPiso {
     { id: `P${piso}-A6`, muroId: `P${piso}-M4`, pos: 4, ancho: 3, tipo: 'ventana' },
   ]
   if (piso !== 1) return { piso, muros, aberturas: ab, ambientes: [
-    { id: `P${piso}-AMB1`, nombre: 'Oficinas', x: 0, z: 0, w: TW, d: 14, color: '#FBF9F4', uso: 'general', lx: 0.25, lz: 0.9 },
+    { id: `P${piso}-AMB1`, nombre: 'Oficinas', x: 0, z: 0, w: TW, d: 14, color: '#FFFFFF', uso: 'general', lx: 0.25, lz: 0.9 },
     { id: `P${piso}-AMB2`, nombre: 'Ducto', x: 1.35, z: 1.35, w: 1.3, d: 1.3, color: 'transparent', uso: 'ducto' }] }
   muros.push(
     { id: 'P1-M5', x1: 0, z1: 4.5, x2: 4.5, z2: 4.5, tipo: 'vidrio' }, { id: 'P1-M6', x1: 4.5, z1: 0, x2: 4.5, z2: 4.5, tipo: 'vidrio' },
     { id: 'P1-M7', x1: 4.5, z1: 2.6, x2: 9, z2: 2.6, tipo: 'interior' }, { id: 'P1-M8', x1: 15, z1: 0, x2: 15, z2: 2.6, tipo: 'interior' }, { id: 'P1-M9', x1: 15, z1: 2.6, x2: TW, z2: 2.6, tipo: 'interior' })
   ab.push({ id: 'P1-A7', muroId: 'P1-M5', pos: 2.45, ancho: 1.1, tipo: 'puerta' }, { id: 'P1-A8', muroId: 'P1-M9', pos: 0.3, ancho: 1, tipo: 'puerta' })
   return { piso, muros, aberturas: ab, ambientes: [
-    { id: 'P1-AMB1', nombre: 'Área de trabajo', x: 0, z: 0, w: TW, d: 14, color: '#FBF9F4', uso: 'general', lx: 9.5, lz: 5.8 },
-    { id: 'P1-AMB2', nombre: 'Sala telecom.', x: 0, z: 0, w: 4.5, d: 4.5, color: '#EFE2D2', uso: 'telecom', lx: 0.25, lz: 0.55 },
-    { id: 'P1-AMB3', nombre: 'Recepción', x: 4.5, z: 0, w: 4.5, d: 2.6, color: '#F3EBDD', uso: 'recepcion', lx: 4.75, lz: 2.15 },
-    { id: 'P1-AMB4', nombre: 'Reuniones', x: 15, z: 0, w: TW - 15, d: 2.6, color: '#EAF0EC', uso: 'reuniones', lx: 15.25, lz: 0.85 }] }
+    { id: 'P1-AMB1', nombre: 'Área de trabajo', x: 0, z: 0, w: TW, d: 14, color: '#FFFFFF', uso: 'general', lx: 9.5, lz: 5.8 },
+    { id: 'P1-AMB2', nombre: 'Sala telecom.', x: 0, z: 0, w: 4.5, d: 4.5, color: '#F4F5F7', uso: 'telecom', lx: 0.25, lz: 0.55 },
+    { id: 'P1-AMB3', nombre: 'Recepción', x: 4.5, z: 0, w: 4.5, d: 2.6, color: '#F4F5F7', uso: 'recepcion', lx: 4.75, lz: 2.15 },
+    { id: 'P1-AMB4', nombre: 'Reuniones', x: 15, z: 0, w: TW - 15, d: 2.6, color: '#DCFCE7', uso: 'reuniones', lx: 15.25, lz: 0.85 }] }
 }
 const nPisos = (p: Proyecto) => Math.max(...p.dispositivos.map(d => d.piso), ...p.racks.map(r => r.piso), 1)
 /** Planta de un piso: la editada del proyecto o, si no existe, la planta tipo. */
@@ -37,7 +37,7 @@ export function plantaVacia(piso: number, w: number, d: number): PlantaPiso {
   const ext = (id: string, x1: number, z1: number, x2: number, z2: number): Muro => ({ id: `P${piso}-${id}`, x1, z1, x2, z2, tipo: 'exterior' })
   return { piso, muros: [ext('M1', 0, 0, w, 0), ext('M2', w, 0, w, d), ext('M3', w, d, 0, d), ext('M4', 0, d, 0, 0)],
     aberturas: [{ id: `P${piso}-A1`, muroId: `P${piso}-M3`, pos: Math.max(0, Math.round(((w - 1) / 2) * 2) / 2), ancho: Math.min(1, w), tipo: 'puerta' }],
-    ambientes: [{ id: `P${piso}-AMB1`, nombre: 'Espacio', x: 0, z: 0, w, d, color: '#FBF9F4', uso: 'general', lx: 0.25, lz: Math.max(0.55, d - 0.65) }] }
+    ambientes: [{ id: `P${piso}-AMB1`, nombre: 'Espacio', x: 0, z: 0, w, d, color: '#FFFFFF', uso: 'general', lx: 0.25, lz: Math.max(0.55, d - 0.65) }] }
 }
 export const plantaDe = (p: Proyecto, piso: number): PlantaPiso => p.plantas?.find(x => x.piso === piso) ?? (p.huella ? plantaVacia(piso, p.huella.w, p.huella.d) : plantaTipo(piso))
 /** Materializa la planta de todos los pisos en el proyecto (se hace al primer cambio arquitectónico). */
@@ -81,7 +81,7 @@ export function agregarAmbiente(p: Proyecto, piso: number, x1: number, z1: numbe
   const { w: PW, d: PD } = huellaDe(p), x = lim(Math.min(x1, x2), PW), z = lim(Math.min(z1, z2), PD), w = lim(Math.max(x1, x2), PW) - x, d = lim(Math.max(z1, z2), PD) - z
   if (w < 1 || d < 1) return { p, id: '' }
   const id = idLibre(p, 'AMB', piso), n = conPlantas(p).find(q => q.piso === piso)?.ambientes.length ?? 0
-  return { p: cambia(p, piso, pl => ({ ...pl, ambientes: [...pl.ambientes, { id, nombre: nombre ?? `Ambiente ${n + 1}`, x, z, w, d, color: '#EAF0EC', uso: 'general' as const }] })), id }
+  return { p: cambia(p, piso, pl => ({ ...pl, ambientes: [...pl.ambientes, { id, nombre: nombre ?? `Ambiente ${n + 1}`, x, z, w, d, color: '#DCFCE7', uso: 'general' as const }] })), id }
 }
 export const renombrarAmbiente = (p: Proyecto, id: string, nombre: string): Proyecto => {
   const piso = conPlantas(p).find(q => q.ambientes.some(a => a.id === id))?.piso; return piso ? cambia(p, piso, pl => ({ ...pl, ambientes: pl.ambientes.map(a => (a.id === id ? { ...a, nombre } : a)) })) : p

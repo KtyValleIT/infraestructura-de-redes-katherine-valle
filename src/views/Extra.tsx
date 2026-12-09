@@ -8,7 +8,7 @@ import { esInfraRack, enlacesInfra } from '../engine/enlaces'
 import { Pill } from './Paginas'
 import { PanelPing, usePing } from './Ping'
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
-const VC = ['#C46B49', '#849580', '#D5BD91', '#9A8CC4', '#6B7F8C', '#A39E94']
+const VC = ['#2563EB', '#0F766E', '#7C3AED', '#0891B2', '#52525B', '#A1A1AA']
 
 export function Topologia() {
   const { p, select, sel, fallas, editarRed, ping: pg, setPing } = useStore(); const vs = vlans(p), pr = usePing(), hl = new Set(pr.activo ? pr.r!.saltos.map(s => s.cableId) : [])
@@ -36,32 +36,32 @@ export function Topologia() {
   const alto = yy + 10
   const elegir = (id: string) => { select(id); if (pg.pick) setPing({ [pg.pick]: id, pick: '', sent: null }) }
   const marca = (id: string) => (pg.o === id ? 'ORIGEN' : pg.d === id ? 'DESTINO' : '')
-  const Poder = ({ id, x, y, r }: { id: string; x: number; y: number; r: number }) => <g onClick={e => { e.stopPropagation(); toggleOff(id) }} style={{ cursor: 'pointer' }}><title>{fallas.off.includes(id) ? 'Encender (falla simulada)' : 'Apagar (falla simulada)'}</title><circle cx={x} cy={y} r={r} fill={fallas.off.includes(id) ? '#B3321F' : '#fff'} stroke="#252923" strokeWidth={1} /><text x={x} y={y + r * 0.4} textAnchor="middle" fontSize={r * 1.3} fill={fallas.off.includes(id) ? '#fff' : '#252923'} pointerEvents="none">⏻</text></g>
+  const Poder = ({ id, x, y, r }: { id: string; x: number; y: number; r: number }) => <g onClick={e => { e.stopPropagation(); toggleOff(id) }} style={{ cursor: 'pointer' }}><title>{fallas.off.includes(id) ? 'Encender (falla simulada)' : 'Apagar (falla simulada)'}</title><circle cx={x} cy={y} r={r} fill={fallas.off.includes(id) ? '#DC2626' : '#fff'} stroke="#292D32" strokeWidth={1} /><text x={x} y={y + r * 0.4} textAnchor="middle" fontSize={r * 1.3} fill={fallas.off.includes(id) ? '#fff' : '#292D32'} pointerEvents="none">⏻</text></g>
   return <div className="pad" style={{ maxWidth: 1200 }}><h1>Topología lógica</h1><PanelPing />
     <p className="note">Haz clic en cualquier parte de un equipo o enlace para seleccionarlo y abrir el inspector; pulsa un bloque de VLAN (▸) para ver sus equipos finales conectados. ⏻ apaga o enciende un equipo (falla simulada).</p>
-    <div ref={caja} style={{ overflowX: 'auto' }}><svg width={ancho} height={alto} style={{ background: '#FAF9F6', borderRadius: 8, display: 'block' }}>
+    <div ref={caja} style={{ overflowX: 'auto' }}><svg width={ancho} height={alto} style={{ background: '#FFFFFF', borderRadius: 8, display: 'block' }}>
       {ups.map(c => { const a = pos[c.origen], z = pos[c.destino]; if (!a || !z) return null; const cut = fallas.cut.includes(c.id), s = sel === c.id, h = hv === c.id, on = hl.has(c.id)
         return <g key={c.id} data-sel={s ? '1' : undefined} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
-          {s && <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke="#C46B49" strokeOpacity={0.3} strokeWidth={12} pointerEvents="none" />}
+          {s && <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke="#EA580C" strokeOpacity={0.3} strokeWidth={12} pointerEvents="none" />}
           <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke="transparent" strokeWidth={16} />
-          <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke={cut ? '#B3321F' : on ? '#1F6FB2' : '#C46B49'} strokeWidth={s || on || h ? 4 : 2} strokeDasharray={cut ? '6 4' : undefined} pointerEvents="none" />
-          <text x={(a.x + z.x) / 2 + 84} y={(a.y + z.y + 44) / 2} fontSize={10} fill="#6b665c" pointerEvents="none">{c.medio} · p{c.pOrigen ?? '?'}→p{c.pDestino ?? '?'}{cut ? ' · desconectado' : ''}</text></g> })}
+          <line x1={a.x + 80} y1={a.y} x2={z.x + 80} y2={z.y + 44} stroke={cut ? '#DC2626' : on ? '#2563EB' : '#EA580C'} strokeWidth={s || on || h ? 4 : 2} strokeDasharray={cut ? '6 4' : undefined} pointerEvents="none" />
+          <text x={(a.x + z.x) / 2 + 84} y={(a.y + z.y + 44) / 2} fontSize={10} fill="#71717A" pointerEvents="none">{c.medio} · p{c.pOrigen ?? '?'}→p{c.pDestino ?? '?'}{cut ? ' · desconectado' : ''}</text></g> })}
       {infra.map(d => { const m = modelo(d.modeloId), q = pos[d.id], sw = m.categoria === 'switch', fin = !(d.id in nivel), gs = sw ? grupos(d.id) : [], ab = abiertos(d.id), c0 = Math.min(ab.length, PER), gx = q.x + 80 - (c0 * 100) / 2
         const col = (v: number) => VC[gs.findIndex(g => g[0] === v) % 6]
         return <g key={d.id}>
           {ab.map(({ d: e, c }, i) => { const ex = gx + (i % PER) * 100 + 4, ey = q.y + 124 + Math.floor(i / PER) * 38, cut = fallas.cut.includes(c.id)
             return <g key={'l' + c.id} data-sel={sel === c.id ? '1' : undefined} onClick={() => select(c.id)} onPointerEnter={() => setHv(c.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
-              <line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke="transparent" strokeWidth={10} /><line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke={cut ? '#B3321F' : hv === c.id || sel === c.id ? '#1F6FB2' : '#B5714B'} strokeWidth={hv === c.id || sel === c.id ? 2.5 : 1} strokeDasharray={cut ? '5 3' : undefined} opacity={0.8} pointerEvents="none" /></g> })}
+              <line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke="transparent" strokeWidth={10} /><line x1={ex + 46} y1={ey} x2={q.x + 80} y2={q.y + 44} stroke={cut ? '#DC2626' : hv === c.id || sel === c.id ? '#2563EB' : '#B5714B'} strokeWidth={hv === c.id || sel === c.id ? 2.5 : 1} strokeDasharray={cut ? '5 3' : undefined} opacity={0.8} pointerEvents="none" /></g> })}
           <g data-sel={sel === d.id ? '1' : undefined} onClick={() => elegir(d.id)} onPointerEnter={() => setHv(d.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
-            {sel === d.id && <rect x={q.x - 5} y={q.y - 5} width={170} height={54} rx={9} fill="#C46B4922" stroke="#C46B49" strokeWidth={3} pointerEvents="none" />}
-            <rect x={q.x} y={q.y} width={160} height={44} rx={6} fill={m.categoria === 'switch' ? '#E6D7C8' : '#252923'} stroke={marca(d.id) ? '#1F6FB2' : fin ? '#B3321F' : '#252923'} strokeWidth={marca(d.id) || hv === d.id || sel === d.id ? 3 : 1} strokeDasharray={fin ? '5 3' : undefined} />
-            <text x={q.x + 80} y={q.y + 19} textAnchor="middle" fontSize={12} fill={sw ? '#252923' : '#F5F2EB'} pointerEvents="none">{d.id}{fin ? ' · sin enlace' : ''}{marca(d.id) ? ' · ' + marca(d.id) : ''}</text><text x={q.x + 80} y={q.y + 35} textAnchor="middle" fontSize={10} fill={sw ? '#252923' : '#F5F2EB'} pointerEvents="none">{m.categoria === 'router' ? m.modelo : m.categoria === 'firewall' ? 'firewall' : `${puertosUsados(p, d.id)}/${m.puertos} puertos`}</text></g>
+            {sel === d.id && <rect x={q.x - 5} y={q.y - 5} width={170} height={54} rx={9} fill="#EA580C22" stroke="#EA580C" strokeWidth={3} pointerEvents="none" />}
+            <rect x={q.x} y={q.y} width={160} height={44} rx={6} fill={m.categoria === 'switch' ? '#E5E7EB' : '#292D32'} stroke={marca(d.id) ? '#2563EB' : fin ? '#DC2626' : '#292D32'} strokeWidth={marca(d.id) || hv === d.id || sel === d.id ? 3 : 1} strokeDasharray={fin ? '5 3' : undefined} />
+            <text x={q.x + 80} y={q.y + 19} textAnchor="middle" fontSize={12} fill={sw ? '#292D32' : '#F4F5F7'} pointerEvents="none">{d.id}{fin ? ' · sin enlace' : ''}{marca(d.id) ? ' · ' + marca(d.id) : ''}</text><text x={q.x + 80} y={q.y + 35} textAnchor="middle" fontSize={10} fill={sw ? '#292D32' : '#F4F5F7'} pointerEvents="none">{m.categoria === 'router' ? m.modelo : m.categoria === 'firewall' ? 'firewall' : `${puertosUsados(p, d.id)}/${m.puertos} puertos`}</text></g>
           <Poder id={d.id} x={q.x + 150} y={q.y + 10} r={7} />
-          {gs.map(([v, l], k) => { const abierto = !!exp[d.id + '|' + v]; return <g key={v} onClick={() => setExp(x => ({ ...x, [d.id + '|' + v]: !abierto }))} style={{ cursor: 'pointer' }}><line x1={q.x + 80} y1={q.y + 44} x2={q.x - 40 + k * 90 + 40} y2={q.y + 75} stroke={VC[k % 6]} pointerEvents="none" /><rect x={q.x - 40 + k * 90} y={q.y + 75} width={80} height={36} rx={6} fill={VC[k % 6]} stroke={abierto ? '#252923' : 'none'} strokeWidth={2} /><text x={q.x + k * 90} y={q.y + 91} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{abierto ? '▾' : '▸'} VLAN {v}</text><text x={q.x + k * 90} y={q.y + 104} textAnchor="middle" fontSize={9} fill="#fff" pointerEvents="none">{l.length} equipo{l.length === 1 ? '' : 's'}</text></g> })}
+          {gs.map(([v, l], k) => { const abierto = !!exp[d.id + '|' + v]; return <g key={v} onClick={() => setExp(x => ({ ...x, [d.id + '|' + v]: !abierto }))} style={{ cursor: 'pointer' }}><line x1={q.x + 80} y1={q.y + 44} x2={q.x - 40 + k * 90 + 40} y2={q.y + 75} stroke={VC[k % 6]} pointerEvents="none" /><rect x={q.x - 40 + k * 90} y={q.y + 75} width={80} height={36} rx={6} fill={VC[k % 6]} stroke={abierto ? '#292D32' : 'none'} strokeWidth={2} /><text x={q.x + k * 90} y={q.y + 91} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{abierto ? '▾' : '▸'} VLAN {v}</text><text x={q.x + k * 90} y={q.y + 104} textAnchor="middle" fontSize={9} fill="#fff" pointerEvents="none">{l.length} equipo{l.length === 1 ? '' : 's'}</text></g> })}
           {ab.map(({ d: e, v }, i) => { const ex = gx + (i % PER) * 100 + 4, ey = q.y + 124 + Math.floor(i / PER) * 38, mal = sim.estado[e.id] && sim.estado[e.id] !== 'ok', mk = marca(e.id)
             return <g key={e.id} data-sel={sel === e.id ? '1' : undefined} onClick={() => elegir(e.id)} onPointerEnter={() => setHv(e.id)} onPointerLeave={() => setHv(null)} style={{ cursor: 'pointer' }}>
-              {sel === e.id && <rect x={ex - 4} y={ey - 4} width={100} height={38} rx={8} fill="#C46B4933" stroke="#C46B49" strokeWidth={3} pointerEvents="none" />}
-              <rect x={ex} y={ey} width={92} height={30} rx={5} fill={col(v)} stroke={mk ? '#1F6FB2' : mal ? '#B3321F' : '#252923'} strokeWidth={mk || hv === e.id || sel === e.id ? 3 : mal ? 2 : 0.6} strokeDasharray={mal && !mk ? '4 3' : undefined} />
+              {sel === e.id && <rect x={ex - 4} y={ey - 4} width={100} height={38} rx={8} fill="#EA580C33" stroke="#EA580C" strokeWidth={3} pointerEvents="none" />}
+              <rect x={ex} y={ey} width={92} height={30} rx={5} fill={col(v)} stroke={mk ? '#2563EB' : mal ? '#DC2626' : '#292D32'} strokeWidth={mk || hv === e.id || sel === e.id ? 3 : mal ? 2 : 0.6} strokeDasharray={mal && !mk ? '4 3' : undefined} />
               <text x={ex + 46} y={ey + 13} textAnchor="middle" fontSize={10} fill="#fff" pointerEvents="none">{e.id}{mk ? ' · ' + mk[0] : ''}</text><text x={ex + 46} y={ey + 25} textAnchor="middle" fontSize={8} fill="#fff" pointerEvents="none">{e.ip ?? 'sin IP'}{mal ? ' ✕' : ''}</text>
               <Poder id={e.id} x={ex + 86} y={ey + 6} r={6} /></g> })}
         </g> })}
@@ -85,7 +85,7 @@ export function Comparador() {
   return <div className="pad" style={{ maxWidth: 1200 }}><h1>Comparador de switches</h1>
     <p>Requisito para <b>{sw1.id}</b>: ≥ {need} puertos ({usados} usados + {(p.crecimiento * 100).toFixed(0)} % crecimiento) y PoE ≥ {(dem * 1.2).toFixed(0)} W (demanda {dem} W + 20 % margen, criterio de diseño).</p>
     <table><thead><tr><th>Modelo</th><th>Puertos</th><th>PoE</th><th>Consumo</th><th>Precio neto*</th><th>Evaluación</th><th></th></tr></thead><tbody>
-      {filas.map(f => <tr key={f.m.id} style={f.m.id === rec?.m.id ? { background: '#dfe8dc' } : undefined}>
+      {filas.map(f => <tr key={f.m.id} style={f.m.id === rec?.m.id ? { background: '#DCFCE7' } : undefined}>
         <td>{f.m.fabricante} {f.m.modelo}</td><td>{f.m.puertos}</td><td>{f.m.poeBudgetW} W</td><td>{f.m.consumoW} W</td><td>{clp(f.m.precioCLPNeto)}</td>
         <td>{!f.portOk && 'Puertos insuficientes. '}{!f.poeOk && 'PoE insuficiente. '}{f.ok && (f.sobre ? 'Cumple, sobredimensionado. ' : 'Cumple. ')}{f.m.id === rec?.m.id && <b>Recomendado: menor costo que cumple sin sobredimensionar.</b>}</td>
         <td><button className="btn" onClick={() => { cambiarModelo(sw1.id, f.m.id); setVista('auditoria') }}>Usar</button></td></tr>)}</tbody></table>

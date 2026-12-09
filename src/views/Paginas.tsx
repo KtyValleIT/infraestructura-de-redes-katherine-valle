@@ -1,3 +1,4 @@
+import { Marca } from './Marca'
 import { useState } from 'react'
 import { useStore } from '../store'
 import { nombreDe } from './nombres'
@@ -13,13 +14,13 @@ export function Resumen() {
   const { p, esc, setEsc, setVista, fallas } = useStore(); const hs = validar(p, fallas), r = resumen(hs), b = presupuesto(p)
   const m = metricasRack(p, p.racks[0]), u = cargaUPS(p)
   return <div className="pad">
-    <div className="tag">{p.demo ? 'DEMOSTRACIÓN · datos ficticios' : 'Proyecto'}</div>
+    <div className="hero"><Marca tono="claro" size={40} /><div className="tag">{p.demo ? 'DEMOSTRACIÓN · datos ficticios' : 'Proyecto'}</div></div>
     <h1>{p.nombre}</h1><p>From requirements to reality. Cliente: {p.cliente}</p>
     <div className="kpis">
       <div><b>{clp(b.total)}</b><span>Total con IVA</span></div>
       <div><b>{(m.ocupacion * 100).toFixed(0)}%</b><span>Rack {m.uOcupadas}/{p.racks[0].uTotal} U</span></div>
       <div><b>{u.w.toFixed(0)} W</b><span>Carga UPS · {u.va.toFixed(0)} VA</span></div>
-      <div><b style={{ color: r.criticos ? '#B3321F' : '#3c5a39' }}>{r.criticos}</b><span>Críticos</span></div>
+      <div><b style={{ color: r.criticos ? '#DC2626' : '#166534' }}>{r.criticos}</b><span>Críticos</span></div>
     </div>
     {r.criticos > 0 && <div className="warn">⚠ El diseño requiere correcciones antes de recomendar su implementación. El % de cumplimiento no oculta los {r.criticos} incumplimientos críticos.</div>}
     <h3>Escenario de demostración</h3>

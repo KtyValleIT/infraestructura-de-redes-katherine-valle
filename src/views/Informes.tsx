@@ -1,3 +1,4 @@
+import { Marca } from './Marca'
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../store'
 import { validar, resumen } from '../engine/validate'
@@ -38,7 +39,7 @@ export default function Informes() {
   const body: Record<Sec, ReactNode> = {
     req: <><p>Cliente: <b>{p.cliente}</b>. Crecimiento solicitado: {p.crecimiento * 100} %. Presupuesto del cliente: {clp(p.presupuestoClienteCLP)} (con IVA). Respaldo energético: UPS en rack.</p>
       <p>{p.dispositivos.filter(d => !d.modeloId).length} dispositivos finales, {p.cables.length} enlaces, {p.racks.length} rack(s), {Math.max(...p.dispositivos.map(d => d.piso))} piso(s).</p>
-      {p.textoOriginal && <><h4>Requerimiento original (trazabilidad)</h4><blockquote style={{ margin: 0, padding: '8px 14px', borderLeft: '3px solid #C46B49', background: '#FAF9F6', fontStyle: 'italic' }}>{p.textoOriginal}</blockquote></>}
+      {p.textoOriginal && <><h4>Requerimiento original (trazabilidad)</h4><blockquote style={{ margin: 0, padding: '8px 14px', borderLeft: '3px solid #EA580C', background: '#FFFFFF', fontStyle: 'italic' }}>{p.textoOriginal}</blockquote></>}
       {p.supuestos && p.supuestos.length > 0 && <><h4>Supuestos adoptados al dimensionar</h4><ul>{p.supuestos.map(x => <li key={x}>{x}</li>)}</ul></>}
       {!p.textoOriginal && <p className="note">Proyecto de demostración: sin requerimiento original cargado. Usa «Requerimientos» para generar una propuesta con trazabilidad.</p>}</>,
     tres: capturas.length ? <>{capturas.map((c, k) => <figure key={k} style={{ margin: '0 0 12px' }}><img src={c} style={{ width: '100%', height: '95mm', objectFit: 'cover', borderRadius: 4, display: 'block' }} /><figcaption className="note">Vista 3D #{k + 1} · captura del modelo, no render fotográfico <button className="btn noprint" onClick={() => borrarCaptura(k)}>Quitar</button></figcaption></figure>)}</> : <p className="note">Sin capturas. En Entorno 3D usa «Capturar» para guardar vistas (se incluyen aquí).</p>,
@@ -71,7 +72,7 @@ export default function Informes() {
     <button className="btn" onClick={() => confirm('¿Descartar cambios y volver a la demo?') && reiniciar()}>Reiniciar demo</button>
     <p className="note">{msg} {guardadoEn ? `Autoguardado: ${new Date(guardadoEn).toLocaleTimeString('es-CL')}` : 'Autoguardado local activo (localStorage).'} El PDF se genera con el diálogo de impresión del navegador (A4).</p></div>
     <div className="reporte">
-      <section className="pagina portada"><div className="logo" style={{ color: '#C46B49', fontSize: 22 }}>NEXORA <span style={{ fontWeight: 500, letterSpacing: 0, fontSize: 12, color: '#6b665c' }}>Network Architecture Studio</span></div><div className="barra" /><h1>{pre.t}</h1><h3>{p.nombre}</h3>
+      <section className="pagina portada"><Marca tono="oscuro" size={38} /><div className="barra" /><h1>{pre.t}</h1><h3>{p.nombre}</h3>
         <p>Cliente: {p.cliente}<br />Responsable: {resp || '—'}<br />Fecha: {fecha} · Versión {ver}</p>
         {r.criticos > 0 && <p className="warn">BORRADOR PARA REVISIÓN · {r.criticos} incumplimiento(s) crítico(s) pendiente(s)</p>}
         <p className="note">From requirements to reality. · DATOS DE DEMOSTRACIÓN</p></section>

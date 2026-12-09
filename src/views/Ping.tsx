@@ -12,7 +12,7 @@ export const usePing = () => {
   return { r, clave, activo: !!r && pg.sent === clave, invalidado: !!r && pg.sent !== null && pg.sent !== clave }
 }
 export const ESTILO: Record<'cobre' | 'fibra' | 'power', { color: string; dash?: string; nombre: string }> = {
-  cobre: { color: '#B5714B', nombre: 'Cobre (UTP)' }, fibra: { color: '#2C8C99', dash: '9 3', nombre: 'Fibra óptica' }, power: { color: '#8A8578', dash: '2 4', nombre: 'Alimentación eléctrica (no transporta datos)' } }
+  cobre: { color: '#2563EB', nombre: 'Cobre (UTP)' }, fibra: { color: '#2C8C99', dash: '9 3', nombre: 'Fibra óptica' }, power: { color: '#71717A', dash: '2 4', nombre: 'Alimentación eléctrica (no transporta datos)' } }
 export const claseMedio = (m: Medio) => (m === 'smf' || m === 'mmf' ? 'fibra' : m === 'power' ? 'power' : 'cobre') as 'cobre' | 'fibra' | 'power'
 const RES: Record<Resultado, { e: 'cumple' | 'no_cumple' | 'advertencia'; t: string }> = { entregado: { e: 'cumple', t: 'Entregado' }, descartado: { e: 'no_cumple', t: 'Descartado' }, no_comprobable: { e: 'advertencia', t: 'Conectividad no comprobable' } }
 
@@ -35,7 +35,7 @@ export function PanelPing() {
     <select value={pg[k]} onChange={e => setPing({ [k]: e.target.value, sent: null })}><option value="">—</option>{lista.map(d => <option key={d.id} value={d.id}>{d.id}{d.ip ? ` · ${d.ip}` : ''}</option>)}</select>{' '}
     <button className={'btn' + (pg.pick === k ? ' p' : '')} title="Luego haz clic en un equipo de la topología" onClick={() => setPing({ pick: pg.pick === k ? '' : k })}>{pg.pick === k ? 'Haz clic en la topología…' : 'Elegir en topología'}</button></label>
   const usar = (k: 'o' | 'd') => () => useStore.getState().sel && setPing({ [k]: useStore.getState().sel!, sent: null })
-  return <div style={{ border: '1px solid var(--piedra, #d8d3c8)', borderRadius: 8, padding: 12, margin: '12px 0', background: '#fff' }}>
+  return <div style={{ border: '1px solid var(--muted, #D4D4D8)', borderRadius: 8, padding: 12, margin: '12px 0', background: '#fff' }}>
     <h3 style={{ marginTop: 0 }}>Ping ICMP simulado</h3>
     <p className="warn" style={{ margin: '4px 0 8px' }}>Paquetes y resultados simulados: sin latencias, tiempos ni tráfico real. Estimación lógica, no configuración de red validada.</p>
     <div><Sel k="o" label="Origen" /><Sel k="d" label="Destino" />
@@ -57,7 +57,7 @@ export function PanelPing() {
 function Leyenda() {
   return <p className="note" style={{ marginBottom: 0 }}>Leyenda (colores y trazos propios de esta aplicación, no una norma universal):{' '}
     {(['cobre', 'fibra', 'power'] as const).map(k => <span key={k} style={{ marginRight: 12, whiteSpace: 'nowrap' }}><svg width={34} height={8}><line x1={0} y1={4} x2={34} y2={4} stroke={ESTILO[k].color} strokeWidth={3} strokeDasharray={ESTILO[k].dash} /></svg> {ESTILO[k].nombre}</span>)}
-    <span style={{ whiteSpace: 'nowrap', marginRight: 12 }}><b style={{ color: '#1F6FB2' }}>●</b> Echo Request</span><span style={{ whiteSpace: 'nowrap' }}><b style={{ color: '#3C7A39' }}>●</b> Echo Reply</span></p>
+    <span style={{ whiteSpace: 'nowrap', marginRight: 12 }}><b style={{ color: '#2563EB' }}>●</b> Echo Request</span><span style={{ whiteSpace: 'nowrap' }}><b style={{ color: '#16A34A' }}>●</b> Echo Reply</span></p>
 }
 function Recorrido({ r, t }: { r: NonNullable<ReturnType<typeof ping>>; t: number }) {
   const p = useStore(s => s.p), f = useStore(s => s.fallas), n = r.nodos.length, gap = n > 1 ? Math.min(190, 1000 / (n - 1)) : 0, W = 120 + Math.max(0, n - 1) * gap, y = 70
@@ -67,19 +67,19 @@ function Recorrido({ r, t }: { r: NonNullable<ReturnType<typeof ping>>; t: numbe
     return { x: X(S) - (t - r.recorridos) * gap, req: false } })()
   const listo = t >= r.recorridos + (ok ? S : 0), fin = listo && !ok
   const i = r.interrupcion, xm = !i ? null : i.tipo === 'cable' ? (() => { const k = r.saltos.findIndex(s => s.cableId === i.cableId); return k < 0 ? X(0) : (X(k) + X(k + 1)) / 2 })() : X(Math.max(0, r.nodos.indexOf(i.en)))
-  return <div style={{ overflowX: 'auto', maxWidth: '100%' }}><svg width={W} height={160} style={{ background: '#FAF9F6', borderRadius: 8, display: 'block' }}>
+  return <div style={{ overflowX: 'auto', maxWidth: '100%' }}><svg width={W} height={160} style={{ background: '#FFFFFF', borderRadius: 8, display: 'block' }}>
     {r.saltos.map((s, k) => { const e = ESTILO[claseMedio(s.medio)], corte = r.interrupcion?.cableId === s.cableId, hecho = ok || k < r.recorridos
-      return <g key={s.cableId}><line x1={X(k)} y1={y} x2={X(k + 1)} y2={y} stroke={corte ? '#B3321F' : hecho ? e.color : '#A39E94'} strokeWidth={hecho ? 5 : 2} strokeDasharray={corte ? '6 4' : hecho ? e.dash : '3 5'} opacity={hecho || corte ? 1 : 0.6} />
-        <text x={(X(k) + X(k + 1)) / 2} y={y - 12} textAnchor="middle" fontSize={10} fill="#6b665c">{s.medio} · p{s.pDe ?? '·'}→p{s.pA ?? '·'}</text>
-        <text x={(X(k) + X(k + 1)) / 2} y={y + 24} textAnchor="middle" fontSize={9} fill="#8a8578"><title>{s.cableId}</title>{s.cableId.length > 17 ? s.cableId.slice(0, 16) + '…' : s.cableId}</text></g> })}
+      return <g key={s.cableId}><line x1={X(k)} y1={y} x2={X(k + 1)} y2={y} stroke={corte ? '#DC2626' : hecho ? e.color : '#71717A'} strokeWidth={hecho ? 5 : 2} strokeDasharray={corte ? '6 4' : hecho ? e.dash : '3 5'} opacity={hecho || corte ? 1 : 0.6} />
+        <text x={(X(k) + X(k + 1)) / 2} y={y - 12} textAnchor="middle" fontSize={10} fill="#71717A">{s.medio} · p{s.pDe ?? '·'}→p{s.pA ?? '·'}</text>
+        <text x={(X(k) + X(k + 1)) / 2} y={y + 24} textAnchor="middle" fontSize={9} fill="#71717A"><title>{s.cableId}</title>{s.cableId.length > 17 ? s.cableId.slice(0, 16) + '…' : s.cableId}</text></g> })}
     {r.nodos.map((id, k) => { const d = p.dispositivos.find(x => x.id === id), apag = f.off.includes(id), esO = k === 0, esD = id === r.destino, noAlc = !ok && k > r.recorridos
-      return <g key={id + k} opacity={noAlc ? 0.4 : 1}><rect x={X(k) - 46} y={y - 20} width={92} height={40} rx={6} fill={esO || esD ? '#252923' : '#E6D7C8'} stroke={apag || (i?.tipo === 'equipo' && i.en === id) ? '#B3321F' : '#252923'} strokeWidth={apag ? 3 : 1} />
-        <text x={X(k)} y={y - 4} textAnchor="middle" fontSize={11} fill={esO || esD ? '#F5F2EB' : '#252923'}>{id}</text>
-        <text x={X(k)} y={y + 11} textAnchor="middle" fontSize={9} fill={esO || esD ? '#F5F2EB' : '#252923'}>{d?.ip ?? ''}{d?.vlan !== undefined ? ` · V${d.vlan}` : ''}</text>
-        <text x={X(k)} y={y - 26} textAnchor="middle" fontSize={10} fill="#6b665c">{esO ? 'ORIGEN' : esD ? 'DESTINO' : ''}{apag ? ' · apagado' : ''}{noAlc ? ' · no alcanzado' : ''}</text></g> })}
-    {!listo && <g><circle cx={pos.x} cy={y} r={9} fill={pos.req ? '#1F6FB2' : '#3C7A39'} stroke="#fff" strokeWidth={2} /><text x={pos.x} y={y + 52} textAnchor="middle" fontSize={11} fontWeight={700} fill={pos.req ? '#1F6FB2' : '#3C7A39'}>{pos.req ? 'Echo Request' : 'Echo Reply'}</text></g>}
-    {listo && ok && <text x={X(0)} y={140} fontSize={12} fill="#3C7A39">✓ Echo Request ida y Echo Reply vuelta completados (simulado)</text>}
-    {fin && xm !== null && <g><text x={xm} y={y + 6} textAnchor="middle" fontSize={26} fontWeight={700} fill={r.resultado === 'no_comprobable' ? '#7a5200' : '#B3321F'}>{r.resultado === 'no_comprobable' ? '?' : '✕'}</text><text x={xm} y={140} textAnchor="middle" fontSize={11} fill={r.resultado === 'no_comprobable' ? '#7a5200' : '#B3321F'}>{r.resultado === 'no_comprobable' ? 'No comprobable aquí' : 'Interrupción'}</text></g>}
+      return <g key={id + k} opacity={noAlc ? 0.4 : 1}><rect x={X(k) - 46} y={y - 20} width={92} height={40} rx={6} fill={esO || esD ? '#292D32' : '#E5E7EB'} stroke={apag || (i?.tipo === 'equipo' && i.en === id) ? '#DC2626' : '#292D32'} strokeWidth={apag ? 3 : 1} />
+        <text x={X(k)} y={y - 4} textAnchor="middle" fontSize={11} fill={esO || esD ? '#F4F5F7' : '#292D32'}>{id}</text>
+        <text x={X(k)} y={y + 11} textAnchor="middle" fontSize={9} fill={esO || esD ? '#F4F5F7' : '#292D32'}>{d?.ip ?? ''}{d?.vlan !== undefined ? ` · V${d.vlan}` : ''}</text>
+        <text x={X(k)} y={y - 26} textAnchor="middle" fontSize={10} fill="#71717A">{esO ? 'ORIGEN' : esD ? 'DESTINO' : ''}{apag ? ' · apagado' : ''}{noAlc ? ' · no alcanzado' : ''}</text></g> })}
+    {!listo && <g><circle cx={pos.x} cy={y} r={9} fill={pos.req ? '#2563EB' : '#16A34A'} stroke="#fff" strokeWidth={2} /><text x={pos.x} y={y + 52} textAnchor="middle" fontSize={11} fontWeight={700} fill={pos.req ? '#2563EB' : '#16A34A'}>{pos.req ? 'Echo Request' : 'Echo Reply'}</text></g>}
+    {listo && ok && <text x={X(0)} y={140} fontSize={12} fill="#16A34A">✓ Echo Request ida y Echo Reply vuelta completados (simulado)</text>}
+    {fin && xm !== null && <g><text x={xm} y={y + 6} textAnchor="middle" fontSize={26} fontWeight={700} fill={r.resultado === 'no_comprobable' ? '#854D0E' : '#DC2626'}>{r.resultado === 'no_comprobable' ? '?' : '✕'}</text><text x={xm} y={140} textAnchor="middle" fontSize={11} fill={r.resultado === 'no_comprobable' ? '#854D0E' : '#DC2626'}>{r.resultado === 'no_comprobable' ? 'No comprobable aquí' : 'Interrupción'}</text></g>}
   </svg></div>
 }
 function Resultados({ r }: { r: NonNullable<ReturnType<typeof ping>> }) {

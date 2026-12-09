@@ -25,3 +25,13 @@ export function sugerirVia(p: Proyecto, c: Cable): [number, number] {
   const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, k = (v: number, m: number) => Math.round(Math.min(m - 0.5, Math.max(0.5, v)) * 2) / 2
   return Math.abs(b.x - a.x) >= Math.abs(b.z - a.z) ? [k(mx, w), k(mz < d / 2 ? Math.max(a.z, b.z) + 1.5 : Math.min(a.z, b.z) - 1.5, d)] : [k(mx < w / 2 ? Math.max(a.x, b.x) + 1.5 : Math.min(a.x, b.x) - 1.5, w), k(mz, d)]
 }
+/** Puntos intermedios resultantes de crear uno nuevo en (x, z) sobre el tramo del recorrido más cercano: se inserta en el orden del recorrido (origen → puntos → destino), así el trazado no cambia hasta mover el punto. */
+export function conViaNueva(p: Proyecto, c: Cable, x: number, z: number): [number, number][] {
+  const a = p.dispositivos.find(d => d.id === c.origen), b = p.dispositivos.find(d => d.id === c.destino), via = c.via ?? []
+  if (!a || !b) return via
+  const W: [number, number][] = [[a.x, a.z], ...via, [b.x, b.z]], dist = (x1: number, z1: number, x2: number, z2: number) => { const dx = x2 - x1, dz = z2 - z1, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l)) : 0; return Math.hypot(x - (x1 + t * dx), z - (z1 + t * dz)) }
+  let mejor = 0, dm = Infinity
+  for (let k = 0; k < W.length - 1; k++) { const d = Math.min(dist(W[k][0], W[k][1], W[k + 1][0], W[k][1]), dist(W[k + 1][0], W[k][1], W[k + 1][0], W[k + 1][1])); if (d < dm) { dm = d; mejor = k } }
+  if (via.some(([vx, vz]) => vx === x && vz === z)) return via
+  return [...via.slice(0, mejor), [x, z], ...via.slice(mejor)]
+}

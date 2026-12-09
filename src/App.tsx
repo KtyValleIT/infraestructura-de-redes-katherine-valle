@@ -28,6 +28,7 @@ import { LeyendaWifi } from './views/PanelWifi'
 import { nombreDe, nombreRack, nombreBase } from './views/nombres'
 import { NOMBRE_HERR } from './views/Controles'
 import { PanelConexion } from './views/Conexion'
+import { Marca } from './views/Marca'
 import { candidatosConexion, desconectados } from './engine/conexion'
 import { sugerirVia } from './engine/recorrido'
 import { Resumen, Auditoria, Presupuesto, Inventario, Pill } from './views/Paginas'
@@ -64,7 +65,7 @@ function Direccion({ id }: { id: string }) {
   return <div style={{ margin: '6px 0' }}><b className="note">Direccionamiento IPv4</b><br />
     <F k="ip" label="IP" v={d.ip} w={110} /><F k="prefijo" label="/prefijo" v={d.prefijo} w={50} num /><F k="gateway" label={d.gateway === undefined ? 'Gateway (heredado de la VLAN)' : 'Gateway (personalizado)'} v={d.gateway ?? r?.gateway} w={110} />{d.gateway !== undefined && <button className="btn" onClick={() => edit(id, { gateway: '' })}>Usar el de la VLAN</button>} <F k="vlan" label="VLAN" v={d.vlan} w={56} num />
     <div className="note">Subred de la VLAN: {r ? `${r.red}/${r.prefijo} · gateway ${r.gateway}` : '—'}</div>
-    {av.map(h => <div key={h.codigo} className="note" style={{ color: '#B3321F' }}><Pill e={h.estado} /> {h.explicacion} {h.recomendacion}</div>)}</div>
+    {av.map(h => <div key={h.codigo} className="note" style={{ color: '#DC2626' }}><Pill e={h.estado} /> {h.explicacion} {h.recomendacion}</div>)}</div>
 }
 /** Material del muro y su atenuación estimada (editable en el panel WiFi del plano). */
 function MaterialMuro({ muro }: { muro: Muro }) {
@@ -121,7 +122,7 @@ function EstadoCable({ id }: { id: string }) {
   const p = useStore(s => s.p), f = useStore(s => s.fallas), c = p.cables.find(x => x.id === id)
   if (!c) return null
   const inv = problemasPuertos(p).invalidos[id], n = validar(p, f).filter(h => h.elemento === id && h.estado === 'no_cumple').length
-  const [t, col] = f.cut.includes(id) ? ['Desconectado (falla simulada)', '#B3321F'] : f.off.includes(c.origen) || f.off.includes(c.destino) ? ['Sin servicio: un extremo está apagado (simulado)', '#B3321F'] : inv ? ['No operativo: puertos inválidos', '#B3321F'] : n ? [`Operativo con ${n} incumplimiento(s)`, '#8A5A00'] : ['Operativo', '#2F6B3E']
+  const [t, col] = f.cut.includes(id) ? ['Desconectado (falla simulada)', '#DC2626'] : f.off.includes(c.origen) || f.off.includes(c.destino) ? ['Sin servicio: un extremo está apagado (simulado)', '#DC2626'] : inv ? ['No operativo: puertos inválidos', '#DC2626'] : n ? [`Operativo con ${n} incumplimiento(s)`, '#854D0E'] : ['Operativo', '#2F6B3E']
   return <b style={{ color: col }} title={inv}>{t}</b>
 }
 /** Puntos intermedios del recorrido: la ruta es ortogonal y es la misma que se dibuja y se mide. */
@@ -135,13 +136,13 @@ function EditorRecorrido({ cab }: { cab: CableT }) {
     {via.map(([x, z], i) => <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', margin: '3px 0' }}>Punto {i + 1}: X {num(x, n => apl(via.map((q, k) => (k === i ? [n, z] : q) as [number, number])), `Punto ${i + 1} X`)} Z {num(z, n => apl(via.map((q, k) => (k === i ? [x, n] : q) as [number, number])), `Punto ${i + 1} Z`)}
       <button className="btn" title="Quitar este punto intermedio" aria-label={`Quitar punto ${i + 1}`} onClick={() => apl(via.filter((_, k) => k !== i))}>✕</button></div>)}
     <button className="btn" onClick={() => apl([...via, sugerirVia(p, cab)])} title="Agrega un desvío; edita sus coordenadas (m) para moverlo">+ Punto intermedio</button>
-    {err && <div role="alert" style={{ color: '#B3321F' }}>{err}</div>}</div>
+    {err && <div role="alert" style={{ color: '#DC2626' }}>{err}</div>}</div>
 }
 function Recorrido({ id }: { id: string }) {
   const p = useStore(s => s.p), sim = useSim(), c = p.cables.find(x => x.id === id), t = recorridoFisico(p, id)
   const o = c && p.dispositivos.find(d => d.id === c.origen), est = c && !o?.rackId ? sim.estado[c.origen] : undefined
   return <div className="note" style={{ margin: '6px 0' }}><b>Recorrido físico</b>{est && <> · estado: {est}{sim.causa[c!.origen] ? ` (${sim.causa[c!.origen]})` : ''}</>}
-    <ol style={{ margin: '4px 0 0 16px', padding: 0 }}>{t.map((x, i) => <li key={i}><b>{x.tipo}</b> {x.etiqueta}<br /><span style={{ color: '#6b665c' }}>{x.detalle}</span></li>)}</ol></div>
+    <ol style={{ margin: '4px 0 0 16px', padding: 0 }}>{t.map((x, i) => <li key={i}><b>{x.tipo}</b> {x.etiqueta}<br /><span style={{ color: '#71717A' }}>{x.detalle}</span></li>)}</ol></div>
 }
 /** Sección desplegable del inspector; el estado abierto/cerrado se recuerda por tipo de elemento. */
 function Sec({ k, t, def = true, children }: { k: string; t: string; def?: boolean; children: ReactNode }) {
@@ -149,7 +150,7 @@ function Sec({ k, t, def = true, children }: { k: string; t: string; def?: boole
   return <details className="insp-sec" open={open} onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) tg(k, o) }}><summary>{t}</summary>{children}</details>
 }
 function Inspector() {
-  const { moverRack, sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar, quitar, quitarCable, editarCable, editarPoe, asignarPuerto, fallas, toggleOff, toggleCut, renombrar, piso, setVista, setPiso, inspUI, setInspUI, iniciarConexion } = useStore()
+  const { moverRack, sel, p, select, setTraza, traza, cambiarModelo, corregirRecorrido, localizar, quitar, quitarCable, editarCable, editarPoe, asignarPuerto, fallas, toggleOff, toggleCut, renombrar, piso, setVista, setPiso, inspUI, setInspUI, iniciarConexion, rutaEd, setRutaEd } = useStore()
   const sim = useSim()
   if (!sel) return null
   if (inspUI.cerrado) return <aside className="insp cer"><button className="btn insp-abrir" title="Mostrar el inspector (la selección se mantiene)" onClick={() => setInspUI({ cerrado: false })}><PanelRight size={16} /></button></aside>
@@ -173,7 +174,8 @@ function Inspector() {
     {dev && candidatosConexion(p).some(d => d.id === dev.id) && <button className="btn p" title="Activa la herramienta Conectar cable con este equipo como origen" onClick={() => iniciarConexion(dev.id)}>{desconectados(p).some(d => d.id === dev.id) ? 'Conectar a la red…' : 'Conectar cable…'}</button>}
     {dev && <button className="btn" onClick={() => toggleOff(dev.id)} title="Falla simulada: no se guarda en el proyecto">{fallas.off.includes(dev.id) ? 'Encender' : 'Apagar (simular falla)'}</button>}
     {cab && <button className="btn" onClick={() => toggleCut(cab.id)} title="Falla simulada: no se guarda en el proyecto">{fallas.cut.includes(cab.id) ? 'Reconectar cable' : 'Cortar cable (simular)'}</button>}
-    {cab && <button className="btn p" title="Recalcula la ruta del cable y revalida" onClick={() => corregirRecorrido(cab.id)}>Optimizar recorrido y revalidar</button>}
+    {cab && <button className={'btn' + (rutaEd ? ' p' : '')} aria-pressed={rutaEd} title="Arrastra los puntos de control en el plano 2D; doble clic en un tramo crea un punto" onClick={() => { if (rutaEd) setRutaEd(false); else { if (pisoDe) setPiso(pisoDe); useStore.setState({ vista: 'plano' }); setRutaEd(true) } }}>{rutaEd ? 'Terminar edición del recorrido' : 'Editar recorrido'}</button>}
+    {cab && <button className="btn" title="Recalcula la ruta del cable y revalida" onClick={() => corregirRecorrido(cab.id)}>Optimizar recorrido y revalidar</button>}
     {cab && <button className="btn" title="Elimina el cable; se puede deshacer" onClick={() => { if (confirm(`Eliminar el cable ${cab.id}: ${cab.origen} quedará desconectado. Se puede deshacer (Ctrl+Z).`)) quitarCable(cab.id) }}>Desconectar (eliminar cable)</button>}
     {(dev && p.cables.some(c => c.origen === dev.id) || cab) && <button className="btn" title="Resalta la cadena física hasta el rack" onClick={() => setTraza(cab ? (traza === cab.origen ? null : cab.origen) : (traza === dev!.id ? null : dev!.id))}>Rastrear conexión</button>}
     {eliminable(p, sel) && <button className="btn" title="Elimina el elemento (Supr); se puede deshacer" onClick={() => { if (!rack || confirm(`Eliminar ${sel} con sus equipos y cables. Se puede deshacer (Ctrl+Z).`)) quitar(sel) }}>Eliminar</button>}</div>
@@ -183,7 +185,7 @@ function Inspector() {
     <button className="btn" style={{ float: 'right', marginRight: 4 }} title="Ocultar el inspector (la selección se mantiene)" onClick={() => setInspUI({ cerrado: true })}><PanelRight size={14} /></button>
     <h3>{portM ? `Puerto ${portM[2]} · ${nombreDe(p, portM[1])}` : muro ? `Muro ${muro.id}` : aber ? `${aber.tipo === 'puerta' ? 'Puerta' : 'Ventana'} ${aber.id}` : amb ? `Ambiente ${amb.nombre}` : nombreDe(p, sel)}</h3>
     <div className="insp-id">ID técnico: <b>{sel}</b></div>
-    <div className="leyenda-ed">Campos con borde verde se editan; el resto son valores calculados.</div>
+    <div className="leyenda-ed">Los campos con borde azul se editan; el resto son valores calculados.</div>
     {graves.map(h => <div key={h.codigo} className={'insp-adv' + (h.estado === 'no_cumple' ? ' no' : '')}><Pill e={h.estado} /> <b>{h.codigo}</b> {h.explicacion}</div>)}
     {portM && S('g', 'Información general', <><K a="Equipo" b={nombreDe(p, portM[1])} /><K a="Equipo conectado" b={pOtro ? nombreDe(p, pOtro.id) : '—'} />{pOtro?.vlan !== undefined && <K a="VLAN" b={pOtro.vlan} />}<K a="Estado" b={!pc ? 'Libre (sin cable)' : fallas.cut.includes(pc.id) ? 'Sin enlace (cable cortado, simulado)' : pOtro && fallas.off.includes(pOtro.id) ? 'Sin enlace (equipo apagado, simulado)' : 'Activo'} /><K a="Medio" b={pc?.medio ?? '—'} /><K a="Cable" b={pc ? nombreBase(p, pc.id) : '—'} />
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0' }}>{pc && <button className="btn" title="Seleccionar el cable de este puerto" onClick={() => select(pc.id)}>Ir al cable</button>}{pOtro && <button className="btn" title="Seleccionar el equipo conectado a este puerto" onClick={() => select(pOtro.id)}>Ir al equipo conectado</button>}<button className="btn" title="Seleccionar el equipo de este puerto" onClick={() => select(portM[1])}>Ir al equipo</button></div></>)}
@@ -224,9 +226,9 @@ function Candidatos() {
   useEffect(() => { if (!c) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setCandidatos(null), m = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.cand')) setCandidatos(null) }
     window.addEventListener('keydown', k); window.addEventListener('pointerdown', m, true); return () => { window.removeEventListener('keydown', k); window.removeEventListener('pointerdown', m, true); setHover(null) } }, [c])
   if (!c) return null
-  return <div className="cand" style={{ position: 'fixed', left: Math.min(c.x + 8, window.innerWidth - 300), top: Math.min(c.y + 8, window.innerHeight - 40 - c.ids.length * 58), zIndex: 50, background: '#fff', border: '1px solid #C46B49', borderRadius: 8, boxShadow: '0 6px 24px #0003', padding: 6, maxHeight: '60vh', overflow: 'auto', width: 280 }}>
+  return <div className="cand" style={{ position: 'fixed', left: Math.min(c.x + 8, window.innerWidth - 300), top: Math.min(c.y + 8, window.innerHeight - 40 - c.ids.length * 58), zIndex: 50, background: '#fff', border: '1px solid #EA580C', borderRadius: 8, boxShadow: '0 6px 24px #0003', padding: 6, maxHeight: '60vh', overflow: 'auto', width: 280 }}>
     <div className="note" style={{ margin: '0 4px 4px' }}>{c.ids.length} cables comparten este punto. Elige uno:</div>
-    {c.ids.map(id => { const k = p.cables.find(x => x.id === id); return <button key={id} className="btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: 3, fontSize: 12 }} onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover(null)} onClick={() => { select(id); setCandidatos(null) }}><b>{id}</b><br /><span>{nombreBase(p, id)}</span><br /><span style={{ color: '#6b665c' }}>{k ? `${k.origen} → ${k.destino}` : ''}</span></button> })}</div>
+    {c.ids.map(id => { const k = p.cables.find(x => x.id === id); return <button key={id} className="btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: 3, fontSize: 12 }} onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover(null)} onClick={() => { select(id); setCandidatos(null) }}><b>{id}</b><br /><span>{nombreBase(p, id)}</span><br /><span style={{ color: '#71717A' }}>{k ? `${k.origen} → ${k.destino}` : ''}</span></button> })}</div>
 }
 function Presentacion() {
   const st = useStore(); const [pausa, setPausa] = useState(false)
@@ -236,7 +238,7 @@ function Presentacion() {
   useEffect(() => { ir(0) }, [])
   useEffect(() => { if (pausa) return; const t = setTimeout(() => st.paso < PASOS.length - 1 && ir(st.paso + 1), 7000); return () => clearTimeout(t) }, [st.paso, pausa])
   const s = PASOS[st.paso]
-  return <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 60, background: '#252923', color: '#F5F2EB', padding: '14px 24px', display: 'flex', gap: 16, alignItems: 'center' }}>
+  return <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 60, background: '#292D32', color: '#F4F5F7', padding: '14px 24px', display: 'flex', gap: 16, alignItems: 'center' }}>
     <button className="btn" onClick={() => ir(st.paso - 1)}><ChevronLeft size={14} /></button>
     <button className="btn" onClick={() => setPausa(!pausa)}>{pausa ? <Play size={14} /> : <Pause size={14} />}</button>
     <button className="btn" onClick={() => ir(st.paso + 1)}><ChevronRight size={14} /></button>
@@ -245,11 +247,12 @@ function Presentacion() {
 }
 /** Herramienta activa: siempre indica qué modo de interacción está en uso y cómo cancelarlo (Esc). */
 function HerramientaActiva() {
-  const { editar, herramienta, wifiUI, ping, fallas, vista, setHerramienta, setWifiUI, setPing, limpiarFallas, setEditar } = useStore()
+  const { editar, herramienta, wifiUI, ping, fallas, vista, setHerramienta, setWifiUI, setPing, limpiarFallas, setEditar, rutaEd, setRutaEd } = useStore()
   if (!['plano', '3d', 'rack', 'topologia'].includes(vista)) return null
   let t = 'Seleccionar', d = 'Clic en un elemento para ver sus propiedades · arrastra y usa la rueda para navegar', x: (() => void) | null = null
   if (wifiUI.consulta) { t = 'Consultar cobertura'; d = 'Clic en un punto del plano · Esc cancela'; x = () => setWifiUI({ consulta: false }) }
   else if (ping.pick) { t = 'Elegir equipo para el ping'; d = `Elige el ${ping.pick === 'o' ? 'origen' : 'destino'} · Esc cancela`; x = () => setPing({ pick: '' }) }
+  else if (rutaEd && vista === 'plano') { t = 'Editar recorrido'; d = 'Arrastra un punto · doble clic en un tramo crea un punto · doble clic en un punto lo elimina · Esc sale'; x = () => setRutaEd(false) }
   else if (editar && herramienta === 'cable') { t = 'Conectar cable'; d = 'Clic en origen y destino, elige puertos y confirma · Esc cancela la conexión'; x = () => setHerramienta(null) }
   else if (editar && herramienta) { t = `Agregar: ${NOMBRE_HERR(herramienta)}`; d = 'Clic en el plano para colocar · Esc cancela'; x = () => setHerramienta(null) }
   else if (editar) { t = 'Editar elementos'; d = 'Arrastra equipos y racks · Supr elimina la selección'; x = () => setEditar(false) }
@@ -278,7 +281,7 @@ export default function App() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
   useEffect(() => { // Escape cancela, en orden: consulta de cobertura, ping, herramienta de colocación
     const k = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; const st = useStore.getState()
-      if (st.wifiUI.consulta) st.setWifiUI({ consulta: false }); else if (st.ping.pick) st.setPing({ pick: '' }); else if (st.herramienta === 'cable' && (st.conexion.origen || st.conexion.destino)) st.setConexion({ origen: null, destino: null, pOrigen: undefined, pDestino: undefined, rack: null }); else if (st.herramienta) st.setHerramienta(null); }
+      if (st.rutaDrag) return; if (st.wifiUI.consulta) st.setWifiUI({ consulta: false }); else if (st.ping.pick) st.setPing({ pick: '' }); else if (st.rutaEd) st.setRutaEd(false); else if (st.herramienta === 'cable' && (st.conexion.origen || st.conexion.destino)) st.setConexion({ origen: null, destino: null, pOrigen: undefined, pDestino: undefined, rack: null }); else if (st.herramienta) st.setHerramienta(null); }
     window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true) }, [])
   useEffect(() => useStore.subscribe((s, pr) => { // avisos breves por cambios en el proyecto (sin duplicar estados ni motores)
     if (s.p === pr.p) return
@@ -299,7 +302,7 @@ export default function App() {
   const vv = vista === 'rack' ? '3d' : vista
   const ampBtn = ['plano', '3d', 'rack', 'topologia'].includes(vista)
   return <div className={'app' + (sel ? '' : ' nosel')} style={{ '--iw': inspUI.cerrado ? '48px' : `${inspUI.ancho}px` } as React.CSSProperties}>
-    <header className="top"><div className="logo"><Box size={20} color="#C46B49" />NEXORA</div><span>{p.nombre}</span>{ampBtn && <HerramientaActiva />}<span className="sp" />
+    <header className="top"><Marca tono="claro" size={26} /><span>{p.nombre}</span>{ampBtn && <HerramientaActiva />}<span className="sp" />
       {["plano", "3d", "rack", "topologia"].includes(vista) && <ResumenDiseno r={r} />}<span className="tag">{r.criticos ? `${r.criticos} críticos` : 'Sin críticos'} · {r.no} no cumplen · {r.adv} adv.</span>
       <button className="btn" title="Deshacer (Ctrl+Z)" disabled={!past.length} onClick={undo}><Undo2 size={14} /></button><button className="btn" title="Rehacer (Ctrl+Y)" disabled={!future.length} onClick={redo}><Redo2 size={14} /></button>
       <button className="btn" onClick={() => setVista('informes')}>Exportar PDF</button>
