@@ -27,7 +27,9 @@ export const CONEXION0: Conexion = { medio: 'cat6', origen: null, destino: null,
 export interface Arrastre { id: string; rack: boolean; piso: number; x: number; z: number; mov: boolean }
 interface S {
   esc: Escenario; p: Proyecto; vista: Vista; piso: number; sel: string | null
-  capas: { cables: boolean; wifi: boolean; etiquetas: boolean; xray: boolean; auditoria: boolean }; foco: Foco | null; localizar: (id: string) => boolean
+  capas: { cables: boolean; wifi: boolean; etiquetas: boolean; xray: boolean; auditoria: boolean; cielo: boolean };
+  modoMuros: 'solidos' | 'corte' | 'transparentes'; setModoMuros: (m: 'solidos' | 'corte' | 'transparentes') => void; puertas: Record<string, boolean>; togglePuerta: (id: string) => void // solo visual (3D)
+  foco: Foco | null; localizar: (id: string) => boolean
   explosion: number; nivel: number; traza: string | null; presentacion: boolean; paso: number; setPaso: (n: number) => void
   setEsc: (e: Escenario) => void; setVista: (v: Vista) => void; setPiso: (n: number) => void
   select: (id: string | null) => void; capa: (k: keyof S['capas']) => void
@@ -79,7 +81,8 @@ function ini_ui() { try { const u = JSON.parse(localStorage.getItem('nexora.insp
 const hist = (s: { p: Proyecto; past: Proyecto[] }, p: Proyecto) => ({ p, past: [...s.past.slice(-49), s.p], future: [] as Proyecto[] })
 export const useStore = create<S>((set, get) => ({
   esc: (ini?.esc as Escenario) ?? escQ, p: ini?.p ?? demoProyecto(escQ), guardadoEn: ini?.guardadoEn ?? null, vista: (qs.get('vista') as Vista) ?? 'resumen', piso: 1, sel: qs.get('sel'),
-  capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false }, foco: null,
+  capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false, cielo: true }, foco: null,
+  modoMuros: 'corte', setModoMuros: m => set({ modoMuros: m }), puertas: {}, togglePuerta: id => set(s => ({ puertas: { ...s.puertas, [id]: !s.puertas[id] } })),
   localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
   setEsc: e => set({ fallas: SIN_FALLAS, esc: e, p: demoProyecto(e), sel: null, traza: null }),
   setVista: v => set(s => ({ vista: v, candidatos: null, herramienta: null, ...(s.wifiUI.consulta ? { wifiUI: { ...s.wifiUI, consulta: false } } : {}), ...(s.ping.pick ? { ping: { ...s.ping, pick: '' as const } } : {}) })), // los modos de interacción no sobreviven a un cambio de vista

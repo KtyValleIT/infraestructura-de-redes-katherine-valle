@@ -276,7 +276,7 @@ function AsaInspector() {
     onPointerMove={e => { if (on) setInspUI({ ancho: window.innerWidth - e.clientX }) }} onPointerUp={() => setOn(false)} onPointerCancel={() => setOn(false)} />
 }
 export default function App() {
-  const { ver3d, setVer3d, wifiOp, setWifiOp, capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent, wifiUI, fallas, inspUI, editar, herramienta } = useStore()
+  const { ver3d, setVer3d, wifiOp, setWifiOp, capturar, capturas, undo, redo, past, future, vista, setVista, p, capas, capa, sel, setNivel, nivel, explosion, setExplosion, presentacion, togglePresent, wifiUI, fallas, inspUI, editar, herramienta, modoMuros, setModoMuros } = useStore()
   const [col, setCol] = useState(false), [msgCap, setMsgCap] = useState('')
   const [barra, setBarraE] = useState<'completa' | 'compacta' | 'min'>(() => { try { const v = localStorage.getItem('nexora.barra3d'); return v === 'compacta' || v === 'min' ? v : 'completa' } catch { return 'completa' } })
   const setBarra = (v: 'completa' | 'compacta' | 'min') => { setBarraE(v); try { localStorage.setItem('nexora.barra3d', v) } catch { /* sin almacenamiento */ } }
@@ -324,10 +324,12 @@ export default function App() {
             {(() => { const N = Math.max(...p.dispositivos.map(d => d.piso), 1), todos = Array.from({ length: N }, (_, i) => i + 1), sel3 = ver3d.length ? ver3d : todos
               const pick = (k: number) => { if (k === 0) return setVer3d([]); if (!ver3d.length) return setVer3d([k]); const x = sel3.includes(k) ? sel3.filter(v => v !== k) : [...sel3, k].sort(); setVer3d(x.length === 0 || x.length === N ? [] : x) }
               return <Grupo t="Pisos"><Seg items={[{ k: 0, t: 'Todos', tip: 'Todo el edificio' }, ...todos.map(n => ({ k: n, t: `P${n}`, tip: `Piso ${n} (puedes combinar pisos)` }))]} activo={k => (k === 0 ? !ver3d.length : ver3d.includes(k))} onPick={pick} /></Grupo> })()}
+            <Grupo t="Muros"><Seg items={[{ k: 'solidos' as const, t: 'Sólidos', tip: 'Muros completos con sus materiales' }, { k: 'corte' as const, t: 'Corte', tip: 'Corte arquitectónico: se ve el interior' }, { k: 'transparentes' as const, t: 'Transparentes', tip: 'Inspección técnica de equipos y cableado' }]} activo={k => modoMuros === k} onPick={setModoMuros} /></Grupo>
             <Grupo t="Capas">
               <Tgl on={capas.cables} onClick={() => capa('cables')} icon={<Cable size={14} />} t="Cables" />
               <Tgl on={capas.wifi} onClick={() => capa('wifi')} icon={<Wifi size={14} />} t="WiFi" />
               <Tgl on={capas.etiquetas} onClick={() => capa('etiquetas')} icon={<Tag size={14} />} t="Etiquetas" />
+              <Tgl on={capas.cielo} onClick={() => capa('cielo')} icon={<PanelTop size={14} />} t="Cielo raso" tip="Cielo modular y luminarias; ocúltalo para ver la infraestructura desde arriba" />
               <Tgl on={capas.xray} onClick={() => capa('xray')} icon={<ScanEye size={14} />} t="Rayos X" tip="Muros translúcidos" />
               <Tgl on={capas.auditoria} onClick={() => capa('auditoria')} icon={<ShieldCheck size={14} />} t="Auditoría" tip="Solo elementos con hallazgos" />
             </Grupo>

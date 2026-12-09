@@ -18,7 +18,7 @@ import { useConexionPrevia } from './Conexion'
 import { plantaDe, largoMuro, huellaDe } from '../engine/planta'
 import { altoInterior, altoMuro, cotaPiso } from '../engine/alturas'
 import { espesorVisual, materialDe } from '../engine/wifi'
-import { MuroPieza, Puerta, Ventana, Puesto, Ambientacion, PisosAmbiente } from './Arquitectura3D'
+import { MuroPieza, Puerta, Ventana, Puesto, Ambientacion, PisosAmbiente, CieloRaso, Decoracion, matPiso } from './Arquitectura3D'
 import { Cuerpo, Gabinete, PatchCord, AP3D, Camara3D, ContornoSuelo, RelojLeds, dispPuertos, posPuerto, UH, type EstPuerto } from './Telecom3D'
 import { ping, claveRes } from '../engine/conectividad'
 import type { Fallas } from '../engine/simulacion'
@@ -94,18 +94,19 @@ function MapaPiso({ n, W, D }: { n: number; W: number; D: number }) {
   return <mesh position={[W / 2, 0.035, D / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[W, D]} /><meshBasicMaterial map={tex} transparent depthWrite={false} /></mesh>
 }
 /** Muro del modelo de planta con sus puertas (marco y hoja) y ventanas (antepecho, marco, cristal y dintel). Solo cambia la apariencia: las dimensiones son las del modelo. */
-function MuroPlanta({ m, abs, op, alt }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso['aberturas']; op: number; alt: number }) {
+function MuroPlanta({ m, abs, op, alt, corte, centro }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso['aberturas']; op: number; alt: number; corte: boolean; centro: [number, number] }) {
+  const puertas = useStore(s => s.puertas), togglePuerta = useStore(s => s.togglePuerta)
   const sel = useStore(s => s.select), esp = espesorVisual(m), hm = Math.min(m.alto ?? alt, alt), tope = Math.min(hm, alt) // altura propia del muro (media altura) acotada a la del piso
   const click = () => { const st = useStore.getState(); if (!(st.editar && st.herramienta)) sel(m.id) }
   const L = largoMuro(m), ux = (m.x2 - m.x1) / L, uz = (m.z2 - m.z1) / L, P = (t: number): [number, number] => [m.x1 + ux * t, m.z1 + uz * t]
-  const mat = materialDe(m), corte = op >= 0.9, z = true
+  const mat = materialDe(m), z = true, nx = -uz, nz = ux
   const pz = (k: string, a: [number, number], b: [number, number], y0: number, h: number, extra: object = {}) => <MuroPieza key={k} a={a} b={b} y0={y0} h={h} op={op} mat={mat} esp={esp} onClick={click} corte={corte} zocalo={z && y0 === 0} {...extra} />
   const sorted = [...abs].sort((x, y) => x.pos - y.pos); const out: React.ReactNode[] = []; let t = 0
   sorted.forEach(a => {
     const A = P(a.pos), B = P(a.pos + a.ancho), dint = Math.min(2.1, tope)
     out.push(pz(`s${a.id}`, P(t), A, 0, hm))
-    if (a.tipo === 'puerta') out.push(pz(`d${a.id}`, A, B, dint, Math.max(0, hm - 2.1)), <Puerta key={`p${a.id}`} a={A} b={B} esp={esp} alto={tope} op={op} />)
-    else out.push(pz(`i${a.id}`, A, B, 0, Math.min(0.9, hm)), <Ventana key={`v${a.id}`} a={A} b={B} y0={0.9} h={Math.max(0, Math.min(1.2, hm - 0.9))} esp={esp} op={op} />, pz(`t${a.id}`, A, B, 2.1, Math.max(0, hm - 2.1)))
+    if (a.tipo === 'puerta') out.push(pz(`d${a.id}`, A, B, dint, Math.max(0, hm - 2.1)), <Puerta key={`p${a.id}`} a={A} b={B} esp={esp} alto={tope} op={op} abierta={!!puertas[a.id]} onToggle={() => { const st = useStore.getState(); if (!(st.editar && st.herramienta)) togglePuerta(a.id) }} />)
+    else out.push(pz(`i${a.id}`, A, B, 0, Math.min(0.9, hm)), <Ventana key={`v${a.id}`} a={A} b={B} y0={0.9} h={Math.max(0, Math.min(1.2, hm - 0.9))} esp={esp} op={op} luz={(nx * (centro[0] - (A[0] + B[0]) / 2) + nz * (centro[1] - (A[1] + B[1]) / 2)) >= 0 ? 1 : -1} />, pz(`t${a.id}`, A, B, 2.1, Math.max(0, hm - 2.1)))
     t = a.pos + a.ancho
   })
   out.push(pz('fin', P(t), P(L), 0, hm))
@@ -114,33 +115,36 @@ function MuroPlanta({ m, abs, op, alt }: { m: PlantaPiso['muros'][0]; abs: Plant
 function Piso({ n, p }: { n: number; p: Proyecto }) {
   const { w: W, d: D } = huellaDe(p)
   const { explosion, capas, piso, select, editar, herramienta, colocar, arrastre, setArrastre, hover, setHover } = useStore(); const sim = useSim(); const y = yPiso(p, n, explosion), alt = altoInterior(p, n)
-  const op = capas.xray || capas.auditoria ? 0.15 : 1
+  const modo = useStore(s => s.modoMuros), op = capas.xray || capas.auditoria ? 0.15 : modo === 'transparentes' ? 0.25 : 1, corte = modo === 'corte' && op >= 0.9
   const al = useAlertas(), pl = plantaDe(p, n), selId = useStore(s => s.sel)
   const edif = pl.muros.length ? { x0: Math.min(...pl.muros.flatMap(m => [m.x1, m.x2])), x1: Math.max(...pl.muros.flatMap(m => [m.x1, m.x2])), z0: Math.min(...pl.muros.flatMap(m => [m.z1, m.z2])), z1: Math.max(...pl.muros.flatMap(m => [m.z1, m.z2])) } : { x0: 0, x1: W, z0: 0, z1: D }
   const devs = p.dispositivos.filter(d => d.piso === n && !d.rackId && (!capas.auditoria || al[d.id]))
   const enRack = useStore(s => inspeccionaRack(s.p, s.sel, s.nivel)), vol = useStore(s => s.wifiUI.vol), fallasW = useStore(s => s.fallas), banda = useStore(s => s.wifiUI.banda), prm = paramsDe(p), emisores = useMemo(() => new Set(capas.wifi ? mapaWifi(p, fallasW, n, banda).aps.map(a => a.id) : []), [p, fallasW, n, banda, capas.wifi])
+  const evitar = useMemo<[number, number, number][]>(() => [...p.dispositivos.filter(d => d.piso === n).map(d => [d.x, d.z, 1.3] as [number, number, number]), ...p.racks.filter(r => r.piso === n).map(r => [r.x, r.z, 1.5] as [number, number, number]),
+    ...pl.aberturas.filter(a => a.tipo === 'puerta').flatMap(a => { const m = pl.muros.find(k => k.id === a.muroId); if (!m) return []; const L = largoMuro(m) || 1, t = (a.pos + a.ancho / 2) / L; return [[m.x1 + (m.x2 - m.x1) * t, m.z1 + (m.z2 - m.z1) * t, 1.5 + a.ancho / 2] as [number, number, number]] })], [p, n, pl])
   return <group position={[0, y, 0]}>
-    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#E5E7EB" /></mesh>
-    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><meshStandardMaterial color={n === 1 ? '#A1A1AA' : '#D4D4D8'} /></mesh>
-    <PisosAmbiente ambientes={pl.ambientes} W={W} D={D} />{!capas.xray && <Ambientacion ambientes={pl.ambientes} />}
+    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#DADCE0" roughness={0.95} /></mesh>
+    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><primitive object={matPiso('hormigon', n === 1 ? '#C9CBD0' : '#E6E7EA', 0.9)} attach="material" /></mesh>
+    <PisosAmbiente ambientes={pl.ambientes} W={W} D={D} />{!capas.xray && <><Ambientacion ambientes={pl.ambientes} /><Decoracion ambientes={pl.ambientes} evitar={evitar} /></>}
     {capas.wifi && !enRack && vol !== 'volumen' && <MapaPiso n={n} W={W} D={D} />}
-    {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} alt={alt} />)}
+    {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} alt={alt} corte={corte} centro={[(edif.x0 + edif.x1) / 2, (edif.z0 + edif.z1) / 2]} />)}
+    {capas.cielo && <CieloRaso x0={edif.x0} x1={edif.x1} z0={edif.z0} z1={edif.z1} alt={alt} />}
     {n !== piso && <></>}
     {devs.map(d => {
       const m = d.modeloId ? modelo(d.modeloId) : null
       const ap = m?.categoria === 'ap'
       const q = arrastre?.id === d.id && arrastre.mov ? arrastre : d
       return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(d.id); else select(d.id) }} onPointerOver={e => { e.stopPropagation(); setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
-        {(() => { const h = ap ? { p: [0, alt + 0.15, 0], s: [0.45, 0.2, 0.45] } : d.id.includes('CAM') ? { p: [0, alt - 0.2, 0], s: [0.36, 0.42, 0.36] } : { p: [0, 0.59, 0.24], s: [1.3, 1.18, 1.1] } // ajustada al equipo real + margen pequeño
+        {(() => { const h = ap ? { p: [0, alt - 0.25, 0], s: [0.45, 0.2, 0.45] } : d.id.includes('CAM') ? { p: [0, alt - 0.2, 0], s: [0.36, 0.42, 0.36] } : { p: [0, 0.59, 0.24], s: [1.3, 1.18, 1.1] } // ajustada al equipo real + margen pequeño
           return <mesh position={h.p as [number, number, number]} userData={{ dev: true }}><boxGeometry args={h.s as [number, number, number]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh> })()}
         {!ap && !d.id.includes('CAM') && <Puesto tipo={d.id.includes('-IMP') ? 'impresora' : d.id.includes('-TEL') ? 'telefono' : 'pc'} />}
         {!ap && !d.id.includes('CAM') && (selId === d.id || hover === d.id) && <ContornoSuelo />}
-        {d.id.includes('CAM') && <group position={[0, alt - 0.1, 0]} scale={1.3}><Camara3D estado={sim.estado[d.id] ?? 'ok'} sel={selId === d.id || hover === d.id} /></group>}
-        {ap && <group position={[0, alt + 0.15, 0]} scale={1.3}><AP3D estado={sim.estado[d.id] ?? 'ok'} sel={selId === d.id || hover === d.id} /></group>}
+        {d.id.includes('CAM') && <group position={[0, alt - 0.118, 0]} scale={1.3}><Camara3D estado={sim.estado[d.id] ?? 'ok'} sel={selId === d.id || hover === d.id} /></group>}
+        {ap && <group position={[0, alt - 0.222, 0]} scale={1.3}><AP3D estado={sim.estado[d.id] ?? 'ok'} sel={selId === d.id || hover === d.id} /></group>}
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
         {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#DC2626" /></mesh>}
         {capas.etiquetas && <HtmlEstable position={[0, 1.4, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'none', fontSize: 10, background: '#FFFFFF', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></HtmlEstable>}
-        {ap && capas.wifi && !enRack && vol !== 'mapa' && emisores.has(d.id) && <Cobertura ya={alt + 0.15} ra={Math.min(40, radioAbierto(prm, banda, prm.umbrales.aceptable))} rf={Math.min(40, radioAbierto(prm, banda, prm.umbrales.fuerte))} />}
+        {ap && capas.wifi && !enRack && vol !== 'mapa' && emisores.has(d.id) && <Cobertura ya={alt - 0.222} ra={Math.min(40, radioAbierto(prm, banda, prm.umbrales.aceptable))} rf={Math.min(40, radioAbierto(prm, banda, prm.umbrales.fuerte))} />}
       </group>
     })}
   </group>
@@ -288,9 +292,11 @@ export default function Scene3D() {
   const nivel = useStore(s => s.nivel), explosion = useStore(s => s.explosion), ver3d = useStore(s => s.ver3d)
   // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
-  return <Canvas shadows={!LIVIANO} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F4F5F7' }}>
-    <ambientLight intensity={0.55} /><hemisphereLight args={['#FFFFFF', '#8B9098', 0.65]} /><directionalLight position={[18, 30, 12]} intensity={1.35} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-camera-left={-30} shadow-camera-right={30} shadow-camera-top={30} shadow-camera-bottom={-30} shadow-camera-far={90} /><directionalLight position={[-14, 12, -10]} intensity={0.35} />
-    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#D4D6DA" /></mesh>
+  return <Canvas shadows={LIVIANO ? false : 'soft'} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F4F5F7' }}>
+    <ambientLight intensity={0.28} color="#FFF8F0" /><hemisphereLight args={['#E8F0FF', '#8A8378', 0.78]} />
+    <directionalLight position={[18, 30, 12]} color="#FFF2DC" intensity={1.7} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={4} shadow-camera-left={-30} shadow-camera-right={30} shadow-camera-top={30} shadow-camera-bottom={-30} shadow-camera-far={90} />
+    <directionalLight position={[-14, 10, -10]} color="#CFE0FF" intensity={0.45} />{/* relleno frío: luz de cielo entrando por las ventanas; sin sombras (una sola luz para toda la escena) */}
+    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#C4C7CC" roughness={0.95} /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
     {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar /><Rig /><RelojLeds />
     <HtmlEstable position={[0, 0, 0]}><span /></HtmlEstable>

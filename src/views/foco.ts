@@ -28,7 +28,7 @@ export function focoPara(p: Proyecto, id: string, ex: number, dist = 1.1): Foco 
     return { tgt: [r.x, y, r.z + 0.325], pos: [r.x + dist * 0.12, y + dist * 0.07, r.z + 0.325 + dist] }
   }
   if (d && (d.id.includes('CAM') || (d.modeloId && modelo(d.modeloId).categoria === 'ap'))) { // AP y cámaras van en el cielo: primer plano desde abajo y de lado, centrado en el objeto
-    const y = yPiso(p, d.piso, ex) + altoInterior(p, d.piso) + (d.id.includes('CAM') ? -0.1 : 0.15) * 1.3
+    const y = yPiso(p, d.piso, ex) + altoInterior(p, d.piso) + (d.id.includes('CAM') ? -0.118 : -0.222)
     return { tgt: [d.x, y, d.z], pos: [d.x + 0.9, y - 0.75, d.z + 1.15] } }
   if (d) { const y = yPiso(p, d.piso, ex) + 1; return { tgt: [d.x, y, d.z], pos: [d.x + 5, y + 4, d.z + 6] } }
   const c = p.cables.find(x => x.id === id)
