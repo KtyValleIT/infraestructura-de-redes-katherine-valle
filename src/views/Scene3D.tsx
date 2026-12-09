@@ -16,7 +16,8 @@ import { pisoDeAltura } from '../engine/vistaPiso'
 import { useConexionPrevia } from './Conexion'
 import { plantaDe, largoMuro, huellaDe } from '../engine/planta'
 import { altoInterior, altoMuro, cotaPiso } from '../engine/alturas'
-import { espesorVisual } from '../engine/wifi'
+import { espesorVisual, materialDe } from '../engine/wifi'
+import { MuroPieza, Puerta, Ventana, Puesto, Ambientacion, PisosAmbiente } from './Arquitectura3D'
 
 const UH = 0.04445
 export const COLOR: Record<string, string> = { cat5e: '#71717A', cat6: '#2563EB', cat6a: '#0F766E', smf: '#7C3AED', mmf: '#C026D3', power: '#52525B' }
@@ -84,26 +85,22 @@ function MapaPiso({ n, W, D }: { n: number; W: number; D: number }) {
   const tex = useMemo(() => { const t = new THREE.CanvasTexture(mapaCanvas(mapaWifi(p, f, n, b), paramsDe(p).umbrales, k)); t.colorSpace = THREE.SRGBColorSpace; return t }, [p, f, n, b, k])
   return <mesh position={[W / 2, 0.035, D / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[W, D]} /><meshBasicMaterial map={tex} transparent depthWrite={false} /></mesh>
 }
-const Muro = ({ a, b, h, y0 = 0, op, vidrio, esp = 0.15, onClick }: { a: [number, number]; b: [number, number]; h: number; y0?: number; op: number; vidrio?: boolean; esp?: number; onClick?: () => void }) => {
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0])
-  if (L < 0.01 || h < 0.01) return null
-  return <mesh position={[(a[0] + b[0]) / 2, y0 + h / 2, (a[1] + b[1]) / 2]} rotation={[0, -ang, 0]} castShadow onClick={onClick ? e => { e.stopPropagation(); onClick() } : undefined}>
-    <boxGeometry args={[L, h, esp]} /><meshStandardMaterial color={vidrio ? '#BFD3D0' : '#FFFFFF'} emissive={vidrio ? '#000' : '#FFFFFF'} emissiveIntensity={vidrio ? 0 : 0.25} transparent opacity={op} depthWrite={!vidrio} /></mesh>
-}
-/** Muro del modelo de planta con sus puertas (dintel) y ventanas (antepecho + vidrio + dintel). */
+/** Muro del modelo de planta con sus puertas (marco y hoja) y ventanas (antepecho, marco, cristal y dintel). Solo cambia la apariencia: las dimensiones son las del modelo. */
 function MuroPlanta({ m, abs, op, alt }: { m: PlantaPiso['muros'][0]; abs: PlantaPiso['aberturas']; op: number; alt: number }) {
   const sel = useStore(s => s.select), esp = espesorVisual(m), hm = Math.min(m.alto ?? alt, alt), tope = Math.min(hm, alt) // altura propia del muro (media altura) acotada a la del piso
   const click = () => { const st = useStore.getState(); if (!(st.editar && st.herramienta)) sel(m.id) }
   const L = largoMuro(m), ux = (m.x2 - m.x1) / L, uz = (m.z2 - m.z1) / L, P = (t: number): [number, number] => [m.x1 + ux * t, m.z1 + uz * t]
-  const base = m.tipo === 'vidrio' ? 0.2 : m.tipo === 'interior' ? Math.min(op, 0.55) : op, vid = m.tipo === 'vidrio'
+  const mat = materialDe(m), corte = op >= 0.9, z = true
+  const pz = (k: string, a: [number, number], b: [number, number], y0: number, h: number, extra: object = {}) => <MuroPieza key={k} a={a} b={b} y0={y0} h={h} op={op} mat={mat} esp={esp} onClick={click} corte={corte} zocalo={z && y0 === 0} {...extra} />
   const sorted = [...abs].sort((x, y) => x.pos - y.pos); const out: React.ReactNode[] = []; let t = 0
   sorted.forEach(a => {
-    out.push(<Muro key={`s${a.id}`} a={P(t)} b={P(a.pos)} h={hm} op={base} vidrio={vid} esp={esp} onClick={click} />)
-    if (a.tipo === 'puerta') out.push(<Muro key={`d${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} y0={Math.min(2.1, tope)} h={Math.max(0, hm - 2.1)} op={base} vidrio={vid} esp={esp} onClick={click} />)
-    else out.push(<Muro key={`i${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} h={Math.min(0.9, hm)} op={base} vidrio={vid} esp={esp} onClick={click} />, <Muro key={`v${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} y0={0.9} h={Math.max(0, Math.min(1.2, hm - 0.9))} op={0.2} vidrio esp={esp} onClick={click} />, <Muro key={`t${a.id}`} a={P(a.pos)} b={P(a.pos + a.ancho)} y0={2.1} h={Math.max(0, hm - 2.1)} op={base} vidrio={vid} esp={esp} onClick={click} />)
+    const A = P(a.pos), B = P(a.pos + a.ancho), dint = Math.min(2.1, tope)
+    out.push(pz(`s${a.id}`, P(t), A, 0, hm))
+    if (a.tipo === 'puerta') out.push(pz(`d${a.id}`, A, B, dint, Math.max(0, hm - 2.1)), <Puerta key={`p${a.id}`} a={A} b={B} esp={esp} alto={tope} op={op} />)
+    else out.push(pz(`i${a.id}`, A, B, 0, Math.min(0.9, hm)), <Ventana key={`v${a.id}`} a={A} b={B} y0={0.9} h={Math.max(0, Math.min(1.2, hm - 0.9))} esp={esp} op={op} />, pz(`t${a.id}`, A, B, 2.1, Math.max(0, hm - 2.1)))
     t = a.pos + a.ancho
   })
-  out.push(<Muro key="fin" a={P(t)} b={P(L)} h={hm} op={base} vidrio={vid} esp={esp} onClick={click} />)
+  out.push(pz('fin', P(t), P(L), 0, hm))
   return <>{out}</>
 }
 function Piso({ n, p }: { n: number; p: Proyecto }) {
@@ -117,6 +114,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
   return <group position={[0, y, 0]}>
     <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#E5E7EB" /></mesh>
     <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><meshStandardMaterial color={n === 1 ? '#A1A1AA' : '#D4D4D8'} /></mesh>
+    <PisosAmbiente ambientes={pl.ambientes} W={W} D={D} />{!capas.xray && <Ambientacion ambientes={pl.ambientes} />}
     {capas.wifi && !enRack && vol !== 'volumen' && <MapaPiso n={n} W={W} D={D} />}
     {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} alt={alt} />)}
     {n !== piso && <></>}
@@ -127,10 +125,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
       return <group key={d.id} position={[q.x, 0, q.z]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(d.id); else select(d.id) }} onPointerOver={e => { e.stopPropagation(); setHover(d.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: d.id, rack: false, piso: n, x: d.x, z: d.z, mov: false }) }}>
         {(() => { const h = ap ? { p: [0, alt + 0.15, 0], s: [0.45, 0.2, 0.45] } : d.id.includes('CAM') ? { p: [0, alt - 0.2, 0], s: [0.36, 0.42, 0.36] } : { p: [0, 0.59, 0.24], s: [1.3, 1.18, 1.1] } // ajustada al equipo real + margen pequeño
           return <mesh position={h.p as [number, number, number]} userData={{ dev: true }}><boxGeometry args={h.s as [number, number, number]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />{hover === d.id && <Edges color="#EA580C" raycast={() => null} />}</mesh> })()}
-        {!ap && !d.id.includes('CAM') && <>
-          <mesh position={[0, 0.72, 0]} castShadow><boxGeometry args={[1.2, 0.05, 0.6]} /><meshStandardMaterial color="#D4D4D8" /></mesh>
-          <mesh position={[0, 0.95, -0.1]}><boxGeometry args={[0.5, 0.3, 0.03]} /><meshStandardMaterial color="#292D32" /></mesh>
-          <mesh position={[0, 0.36, 0.55]}><boxGeometry args={[0.45, 0.05, 0.45]} /><meshStandardMaterial color="#71717A" /></mesh></>}
+        {!ap && !d.id.includes('CAM') && <Puesto tipo={d.id.includes('-IMP') ? 'impresora' : d.id.includes('-TEL') ? 'telefono' : 'pc'} />}
         {d.id.includes('CAM') && <mesh position={[0, alt - 0.2, 0]}><cylinderGeometry args={[0.07, 0.1, 0.18]} /><meshStandardMaterial color="#292D32" /></mesh>}
         {ap && <mesh position={[0, alt + 0.15, 0]}><cylinderGeometry args={[0.16, 0.16, 0.04]} /><meshStandardMaterial color="#FFFFFF" /></mesh>}
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
@@ -235,8 +230,8 @@ export default function Scene3D() {
   // Al acercarse a la sala/rack se ocultan los pisos superiores (no se puede entrar a la sala con una losa encima).
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1).filter(n => ver3d.length ? ver3d.includes(n) : (nivel < 3 || n <= (p.racks[0]?.piso ?? 1) || explosion > 0.5))
   return <Canvas shadows={!LIVIANO} gl={crearRenderer} camera={{ position: n0.pos as [number, number, number], fov: 40 }} style={{ background: '#F4F5F7' }}>
-    <ambientLight intensity={1.15} /><directionalLight position={[20, 30, 10]} intensity={1.2} castShadow />
-    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#F4F5F7" /></mesh>
+    <ambientLight intensity={0.55} /><hemisphereLight args={['#FFFFFF', '#8B9098', 0.65]} /><directionalLight position={[18, 30, 12]} intensity={1.35} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-camera-left={-30} shadow-camera-right={30} shadow-camera-top={30} shadow-camera-bottom={-30} shadow-camera-far={90} /><directionalLight position={[-14, 12, -10]} intensity={0.35} />
+    <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#D4D6DA" /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
     {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar /><Rig />
     <HtmlEstable position={[0, 0, 0]}><span /></HtmlEstable>
