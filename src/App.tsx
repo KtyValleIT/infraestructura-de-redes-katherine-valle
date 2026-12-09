@@ -1,4 +1,5 @@
-import { Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Camera, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, PanelRight, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye, PanelTop } from 'lucide-react'
+import { MUEBLES, dimsDe } from './engine/mobiliario'
+import { Armchair, Home, Map, Box, ShieldCheck, Wallet, Package, Network, Scale, Camera, QrCode, CalendarRange, Undo2, Redo2, Zap, ClipboardList, FileText, Pause, Play, ChevronLeft, ChevronRight, PanelLeft, PanelRight, Presentation, Server, Wifi, Cable, Tag, Layers, ScanEye, PanelTop } from 'lucide-react'
 import { inspeccionaRack } from './views/foco'
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore, type Vista } from './store'
@@ -8,7 +9,8 @@ import { trazarConexion } from './engine/simulacion'
 import { useSim } from './views/useSim'
 import { redDe, interfacesRouter } from './engine/direccionamiento'
 import type { Muro } from './engine/types'
-import { esAP, estadoAP, materialDe, espesorVisual, paramsDe, MATERIALES, MATERIAL_ETQ, type Material } from './engine/wifi'
+import { FRECUENCIA_ETQ, esAP, estadoAP, materialDe, espesorVisual, paramsDe, MATERIALES, MATERIAL_ETQ, type Material } from './engine/wifi'
+import { volumenAP, alcanceMedio } from './engine/volumenWifi'
 import { esEnlaceInfra } from './engine/enlaces'
 import { recorridoFisico, puertosLibres, conPuertos, problemasPuertos } from './engine/puertos'
 import type { Cable as CableT } from './engine/types'
@@ -94,6 +96,32 @@ function ResumenDiseno({ r }: { r: ReturnType<typeof resumen> }) {
       <small className="mut">Solo equipos y cables de la instalación. Muros, puertas, ventanas y mobiliario no se presupuestan.</small></div>}
   </div>
 }
+/** Datos del AP seleccionado: identificación, banda y umbrales del modelo, alcance efectivo y estado de emisión. */
+function InfoAP() {
+  const { p, sel, fallas, wifiUI } = useStore(), ap = sel ? p.dispositivos.find(d => d.id === sel && esAP(d)) : undefined
+  if (!ap) return null
+  const prm = paramsDe(p), v = volumenAP(p, ap, prm, wifiUI.banda), e = estadoAP(p, fallas, ap), mx = (r: number[]) => Math.max(...r)
+  return <div className="note" data-testid="info-ap" style={{ borderLeft: '3px solid #2E9E5B', paddingLeft: 6 }}><b>{ap.id}</b> · piso {ap.piso} · {FRECUENCIA_ETQ[wifiUI.banda]} · fuerte ≥ {prm.umbrales.fuerte} dBm · aceptable ≥ {prm.umbrales.aceptable} dBm · alcance efectivo medio {alcanceMedio(v.fuerte).toFixed(1)} m (fuerte) / {alcanceMedio(v.aceptable).toFixed(1)} m (aceptable), máx. {mx(v.aceptable).toFixed(0)} m · {e.emite ? 'emitiendo' : `sin señal: ${e.motivoSenal}`}</div>
+}
+const PALETA = ['#FFFFFF', '#F3EFE6', '#E4D9C3', '#D7DEE6', '#A9BCCF', '#B7C9A8', '#E3B7A0', '#6C7A89']
+/** Acabado visual (color) de muros: independiente del material constructivo, por lo que no altera atenuación WiFi, medidas ni propiedades técnicas. */
+function AcabadoMuro({ muro }: { muro: Muro }) {
+  const colorMuros = useStore(s => s.colorMuros), [c, setC] = useState(muro.color ?? '#FFFFFF'), [hex, setHex] = useState(muro.color ?? ''), [alc, setAlc] = useState<'muro' | 'ambiente' | 'piso' | 'edificio'>('muro')
+  useEffect(() => { setC(muro.color ?? '#FFFFFF'); setHex(muro.color ?? '') }, [muro.id, muro.color])
+  const val = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
+  const elegir = (v: string) => { setC(v); setHex(v) }
+  return <div data-testid="acabado-muro" style={{ margin: '8px 0', paddingTop: 6, borderTop: '1px solid #E5E7EB' }}>
+    <b>Acabado visual</b> <small className="mut">(solo color; el material {muro.material ?? muro.tipo} no cambia)</small>
+    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', margin: '5px 0' }}>{PALETA.map(k => <button key={k} aria-label={`Color ${k}`} title={k} onClick={() => elegir(k)} style={{ width: 22, height: 22, borderRadius: 4, background: k, border: c.toUpperCase() === k ? '2px solid #EA580C' : '1px solid #9CA3AF', cursor: 'pointer' }} />)}</div>
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <input type="color" aria-label="Color personalizado" value={val(c) ? c : '#FFFFFF'} onChange={e => elegir(e.target.value.toUpperCase())} />
+      <input aria-label="Color hexadecimal" placeholder="#RRGGBB" value={hex} onChange={e => { setHex(e.target.value); if (val(e.target.value)) setC(e.target.value.toUpperCase()) }} style={{ width: 84 }} />
+      <span data-testid="vista-acabado" title="Vista previa del acabado" style={{ width: 54, height: 22, borderRadius: 4, border: '1px solid #9CA3AF', background: `linear-gradient(135deg, ${val(c) ? c : '#FFFFFF'} 0%, ${val(c) ? c : '#FFFFFF'}E6 60%, #00000014 100%)` }} /></div>
+    {hex && !val(hex) && <small style={{ color: '#B91C1C', display: 'block' }}>Usa el formato #RRGGBB.</small>}
+    <label className="note" style={{ display: 'block', margin: '4px 0' }}>Aplicar a <select value={alc} onChange={e => setAlc(e.target.value as typeof alc)}><option value="muro">Este muro</option><option value="ambiente">Todo el ambiente</option><option value="piso">Todo el piso</option><option value="edificio">Todo el edificio</option></select></label>
+    <div style={{ display: 'flex', gap: 6 }}><button className="btn" disabled={!val(c)} onClick={() => colorMuros(muro.id, c, alc)}>Aplicar color</button><button className="btn" onClick={() => { colorMuros(muro.id, null, alc); setHex(''); setC('#FFFFFF') }} title="Vuelve al acabado original del material">Restablecer</button></div>
+  </div>
+}
 /** Edición estructural de un muro: posición, largo, orientación y altura (media altura = división). Cada cambio se valida y entra en deshacer/rehacer. */
 function EditorMuro({ muro, piso }: { muro: Muro; piso: number }) {
   const p = useStore(s => s.p), edit = useStore(s => s.editarMuro), [err, setErr] = useState(''), [k, setK] = useState(0)
@@ -108,6 +136,7 @@ function EditorMuro({ muro, piso }: { muro: Muro; piso: number }) {
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0' }}>
       <button className="btn" disabled={media} title="Divisoria que no llega al cielo: la señal WiFi puede pasar por encima" onClick={() => ok({ alto: Math.round((alt / 2) * 20) / 20 })}>Media altura</button>
       <button className="btn" disabled={!media} onClick={() => ok({ alto: null })}>Altura del piso</button></div>
+    <AcabadoMuro muro={muro} />
     {media && <div className="note">División de media altura ({ah.toFixed(2)} de {alt.toFixed(2)} m): atenúa la señal solo si la trayectoria pasa por debajo de su altura.</div>}
     {err && <div className="insp-adv no" role="alert">{err}</div>}
     <div className="note">Espesor visual según el material (no editable): {(espesorVisual(muro) * 100).toFixed(0)} cm.</div>
@@ -183,6 +212,8 @@ function Inspector() {
     {eliminable(p, sel) && <button className="btn" title="Elimina el elemento (Supr); se puede deshacer" onClick={() => { if (!rack || confirm(`Eliminar ${sel} con sus equipos y cables. Se puede deshacer (Ctrl+Z).`)) quitar(sel) }}>Eliminar</button>}</div>
   const m = dev?.modeloId ? modelo(dev.modeloId) : null, rm = rack ? metricasRack(p, rack) : null
   const conPort = dev?.rackId ? conPuertos(p).cables.filter(c => c.origen === dev.id || c.destino === dev.id) : []
+  const mue = p.mobiliario?.find(k => k.id === sel)
+  if (mue) return <aside className="insp"><button className="btn" style={{ float: 'right' }} title="Deseleccionar" onClick={() => select(null)}>×</button><h3>{MUEBLES[mue.tipo].n}</h3><div className="insp-id">ID: <b>{mue.id}</b> · {mue.auto ? 'ambientación automática' : 'colocado a mano'}</div><K a="Dimensiones" b={`${dimsDe(mue).w.toFixed(2)} × ${dimsDe(mue).d.toFixed(2)} × ${dimsDe(mue).h.toFixed(2)} m`} /><K a="Posición" b={`${mue.x.toFixed(2)}, ${mue.z.toFixed(2)} m · piso ${mue.piso} · giro ${mue.rot}°`} /><div className="note">Mobiliario referencial: es solo decorativo y no entra en presupuesto, inventario, cobertura WiFi ni auditoría. Edítalo con la herramienta «Mobiliario».</div></aside>
   return <aside className="insp"><button className="btn" style={{ float: 'right' }} title="Deseleccionar" onClick={() => select(null)}>×</button>
     <button className="btn" style={{ float: 'right', marginRight: 4 }} title="Ocultar el inspector (la selección se mantiene)" onClick={() => setInspUI({ cerrado: true })}><PanelRight size={14} /></button>
     <h3>{portM ? `Puerto ${portM[2]} · ${nombreDe(p, portM[1])}` : muro ? `Muro ${muro.id}` : aber ? `${aber.tipo === 'puerta' ? 'Puerta' : 'Ventana'} ${aber.id}` : amb ? `Ambiente ${amb.nombre}` : nombreDe(p, sel)}</h3>
@@ -316,7 +347,7 @@ export default function App() {
     <main className="main">
       {vv === 'resumen' && <Resumen />}{vv === 'etiquetas' && <Etiquetas />}{vv === 'plan' && <Plan />}{vv === 'simulacion' && <Simulacion />}{vv === 'requerimientos' && <Requerimientos />}{vv === 'informes' && <Informes />}{vv === 'topologia' && <Topologia />}{vv === 'comparador' && <Comparador />}{vv === 'plano' && <Plano2D />}{vv === 'auditoria' && <Auditoria />}{vv === 'presupuesto' && <Presupuesto />}{vv === 'inventario' && <Inventario />}
       {es3d && <>
-        {vista === '3d' && capas.wifi && !inspeccionaRack(p, sel, nivel) && <div style={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, background: '#fffe', borderRadius: 8, padding: '6px 10px', maxWidth: 520 }}><LeyendaWifi compacta /><div className="note">Cobertura WiFi estimada y simulada; no es un estudio de RF. Vista: {(['mapa', 'volumen', 'ambos'] as const).map(v => <button key={v} className={'btn' + (wifiUI.vol === v ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ vol: v })}>{v === 'mapa' ? 'Mapa' : v === 'volumen' ? 'Volumen' : 'Ambos'}</button>)} · Transparencia del volumen <input type="range" min={0.1} max={1.5} step={0.1} value={wifiUI.opVol} onChange={e => useStore.getState().setWifiUI({ opVol: +e.target.value })} style={{ verticalAlign: 'middle', width: 80 }} /> · Banda: {(['2.4', '5'] as const).map(b => <button key={b} className={'btn' + (wifiUI.banda === b ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ banda: b })}>{b === '5' ? '5 GHz' : '2,4 GHz'}</button>)}</div></div>}
+        {vista === '3d' && capas.wifi && !inspeccionaRack(p, sel, nivel) && <div style={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, background: '#fffe', borderRadius: 8, padding: '6px 10px', maxWidth: 520 }}><LeyendaWifi compacta /><InfoAP /><div className="note">Cobertura WiFi estimada y simulada; no es un estudio de RF. El volumen usa el alcance horizontal del modelo (con muros a 1 m de altura); su altura es solo referencial. Vista: {(['mapa', 'volumen', 'ambos'] as const).map(v => <button key={v} className={'btn' + (wifiUI.vol === v ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ vol: v })}>{v === 'mapa' ? 'Mapa' : v === 'volumen' ? 'Volumen' : 'Ambos'}</button>)} · Relleno <input type="range" aria-label="Relleno del volumen" min={0.03} max={0.4} step={0.01} value={wifiUI.opVol} onChange={e => useStore.getState().setWifiUI({ opVol: +e.target.value })} style={{ verticalAlign: 'middle', width: 70 }} /> Contorno <input type="range" aria-label="Contorno del volumen" min={0.1} max={1} step={0.05} value={wifiUI.opLinea} onChange={e => useStore.getState().setWifiUI({ opLinea: +e.target.value })} style={{ verticalAlign: 'middle', width: 70 }} /> · Banda: {(['2.4', '5'] as const).map(b => <button key={b} className={'btn' + (wifiUI.banda === b ? ' p' : '')} style={{ marginLeft: 4, padding: '0 8px' }} onClick={() => useStore.getState().setWifiUI({ banda: b })}>{b === '5' ? '5 GHz' : '2,4 GHz'}</button>)}</div></div>}
         <div className={'ctrl' + (barra === 'compacta' ? ' cmp' : '')} data-barra={barra}>
           {barra === 'min' ? <button className="btn bar-restaurar" data-testid="barra-restaurar" title="Mostrar la barra de herramientas 3D" onClick={() => setBarra('completa')}><PanelTop size={14} /> Herramientas</button> : <Barra>
             <div className="tbg bar-estado"><div className="seg" role="group" aria-label="Tamaño de la barra"><button data-testid="barra-completa" className={barra === 'completa' ? 'on' : ''} title="Barra completa" onClick={() => setBarra('completa')}>Completa</button><button data-testid="barra-compacta" className={barra === 'compacta' ? 'on' : ''} title="Una sola línea" onClick={() => setBarra('compacta')}>Compacta</button><button data-testid="barra-min" title="Minimizar a un botón flotante" onClick={() => setBarra('min')}>Minimizar</button></div></div>
@@ -330,6 +361,7 @@ export default function App() {
               <Tgl on={capas.wifi} onClick={() => capa('wifi')} icon={<Wifi size={14} />} t="WiFi" />
               <Tgl on={capas.etiquetas} onClick={() => capa('etiquetas')} icon={<Tag size={14} />} t="Etiquetas" />
               <Tgl on={capas.cielo} onClick={() => capa('cielo')} icon={<PanelTop size={14} />} t="Cielo raso" tip="Cielo modular y luminarias; ocúltalo para ver la infraestructura desde arriba" />
+              <Tgl on={capas.mobiliario} onClick={() => capa('mobiliario')} icon={<Armchair size={14} />} t="Mobiliario" tip="Mobiliario referencial; ocultarlo no borra ni modifica datos" />
               <Tgl on={capas.xray} onClick={() => capa('xray')} icon={<ScanEye size={14} />} t="Rayos X" tip="Muros translúcidos" />
               <Tgl on={capas.auditoria} onClick={() => capa('auditoria')} icon={<ShieldCheck size={14} />} t="Auditoría" tip="Solo elementos con hallazgos" />
             </Grupo>

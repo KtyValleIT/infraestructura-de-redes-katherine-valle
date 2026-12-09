@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { altoInterior, losaDe, totalPisos, cambiarAlturaPiso } from '../engine/alturas'
-import { Cable as IcoCable, Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil, Ruler } from 'lucide-react'
+import { Cable as IcoCable, Monitor, Phone, Video, Printer, Wifi, Server, BrickWall, DoorOpen, AppWindow, SquareDashed, Trash2, Pencil, Ruler, Armchair, RotateCw, RefreshCw } from 'lucide-react'
+import { MUEBLES, TIPOS_MUEBLE, NIVELES, dimsDe, advertencias, type NivelMob } from '../engine/mobiliario'
+import type { TipoMueble } from '../engine/types'
 import { useStore, type Herramienta } from '../store'
 import { huellaDe, HUELLA_TIPO } from '../engine/planta'
 import { TIPOS_FINAL, eliminable, type TipoFinal } from '../engine/edicion'
@@ -33,28 +35,44 @@ const HERR: { h: Exclude<Herramienta, null>; t: string; icon: ReactNode; tip: st
   { h: 'muro', t: 'Muro', icon: <BrickWall size={ICO} />, tip: 'Dos clics: inicio y fin', arq: true },
   { h: 'puerta', t: 'Puerta', icon: <DoorOpen size={ICO} />, tip: 'Clic sobre un muro', arq: true },
   { h: 'ventana', t: 'Ventana', icon: <AppWindow size={ICO} />, tip: 'Clic sobre un muro', arq: true },
+  { h: 'mobiliario', t: 'Mobiliario', icon: <Armchair size={ICO} />, tip: 'Muebles referenciales: elige uno de la biblioteca y haz clic en el piso', arq: false },
   { h: 'ambiente', t: 'Ambiente', icon: <SquareDashed size={ICO} />, tip: 'Dos clics: esquinas opuestas', arq: true },
 ]
 export const NOMBRE_HERR = (h: Exclude<Herramienta, null>) => HERR.find(x => x.h === h)!.t
 /** Panel lateral de herramientas (solo visible en modo edición) con pista contextual y atajos. */
 export function PanelHerramientas({ arquitectura = false, pista }: { arquitectura?: boolean; pista?: string }) {
-  const { editar, herramienta, setHerramienta, sel, p, quitar } = useStore()
+  const { editar, herramienta, setHerramienta, sel, p, quitar, mobTipo, setMobTipo, mobPrev, mobRot, rotarMob, quitarMob, regenerarMob, regenerarTodoMob } = useStore(); const mueble = sel ? p.mobiliario?.find(m => m.id === sel) : undefined
   const [min, setMin] = useState(() => { try { return localStorage.getItem('nexora.herr.min') === '1' } catch { return false } }) // panel compacto: deja más espacio al plano
   const alternar = () => setMin(v => { try { localStorage.setItem('nexora.herr.min', v ? '0' : '1') } catch {} return !v })
   useEffect(() => { if (!editar) return
     const k = (e: KeyboardEvent) => { if (/INPUT|SELECT|TEXTAREA/.test((e.target as Element).tagName)) return
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && eliminable(p, sel)) quitar(sel)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && (mueble || eliminable(p, sel))) (mueble ? quitarMob : quitar)(sel)
+      if ((e.key === 'r' || e.key === 'R') && herramienta === 'mobiliario') rotarMob(mueble?.id ?? '')
     }
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [editar, sel, p, quitar, setHerramienta])
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [editar, sel, p, quitar, setHerramienta, mueble, quitarMob, rotarMob, herramienta])
   if (!editar) return null
-  const lista = (arq: boolean) => HERR.filter(x => x.arq === arq).map(x => <button key={x.h} className={'hr' + (herramienta === x.h ? ' on' : '')} aria-pressed={herramienta === x.h} title={x.tip} onClick={() => setHerramienta(herramienta === x.h ? null : x.h)}>{x.icon}<span>{x.t}</span></button>)
-  const puede = !!sel && eliminable(p, sel)
+  const lista = (arq: boolean) => HERR.filter(x => x.arq === arq && x.h !== 'mobiliario').map(x => <button key={x.h} className={'hr' + (herramienta === x.h ? ' on' : '')} aria-pressed={herramienta === x.h} title={x.tip} onClick={() => setHerramienta(herramienta === x.h ? null : x.h)}>{x.icon}<span>{x.t}</span></button>)
+  const puede = !!sel && (!!mueble || eliminable(p, sel)); const prevAv = herramienta === 'mobiliario' && mobPrev ? advertencias(p, { id: '__p', tipo: mobTipo, piso: mobPrev.piso, rot: mobRot, x: Math.round(mobPrev.x * 4) / 4, z: Math.round(mobPrev.z * 4) / 4 }) : []
+  const avSel = mueble ? advertencias(p, mueble) : []; const grupos = [...new Set(TIPOS_MUEBLE.map(t => MUEBLES[t].g))]
   return <aside className={'panel noprint' + (min ? ' min' : '')} aria-label="Herramientas de edición">
     <button className="hr" aria-expanded={!min} title={min ? 'Expandir el panel de herramientas' : 'Compactar el panel de herramientas'} onClick={alternar}><span>{min ? '»' : '« Compactar'}</span>{min && <b aria-hidden>»</b>}</button>
     <div className="pista"><b>{herramienta === 'cable' ? 'Conectando cable' : herramienta ? `Colocando: ${NOMBRE_HERR(herramienta)}` : 'Modo edición'}</b><span>{pista ?? (herramienta === 'cable' ? 'Clic en el origen y luego en el destino; confirma en el panel.' : herramienta ? 'Clic en el piso para colocar.' : 'Arrastra equipos y racks para moverlos. Elige una herramienta para agregar.')}</span><small><kbd>Esc</kbd> cancela · <kbd>Supr</kbd> elimina</small></div>
     <h6>Equipos</h6><div className="hrs">{lista(false)}</div>
     {arquitectura && <><h6>Estructura</h6><div className="hrs">{lista(true)}</div></>}
-    <button className="hr del" disabled={!puede} onClick={() => sel && quitar(sel)} title="Elimina la selección (tecla Supr)"><Trash2 size={ICO} /><span>{puede ? `Eliminar ${sel}` : 'Eliminar selección'}</span></button>
+    <h6>Mobiliario <small className="mut">(referencial)</small></h6>
+    <div className="hrs"><button className={'hr' + (herramienta === 'mobiliario' ? ' on' : '')} aria-pressed={herramienta === 'mobiliario'} title="Muebles decorativos: no cuentan en presupuesto ni inventario" onClick={() => setHerramienta(herramienta === 'mobiliario' ? null : 'mobiliario')}><Armchair size={ICO} /><span>Mobiliario</span></button></div>
+    {!min && <label className="note" style={{ display: 'block' }} title="Nivel de la ambientación automática; al cambiarlo puedes regenerar todo el edificio">Ambientación<br /><select aria-label="Nivel de ambientación" value={p.mobNivel ?? 'profesional'} onChange={e => { const n = e.target.value as NivelMob; if (window.confirm(`¿Regenerar la ambientación de todo el edificio con nivel ${NIVELES[n].n}? Se reemplaza la ambientación automática; los muebles colocados a mano se conservan. Equipos, cables y racks no se tocan.`)) regenerarTodoMob(n) }} style={{ width: '100%' }}>{(Object.keys(NIVELES) as NivelMob[]).map(k => <option key={k} value={k}>{NIVELES[k].n}</option>)}</select></label>}
+    {herramienta === 'mobiliario' && !min && <>
+      <select aria-label="Biblioteca de mobiliario" value={mobTipo} onChange={e => setMobTipo(e.target.value as TipoMueble)} style={{ width: '100%' }}>{grupos.map(g => <optgroup key={g} label={g}>{TIPOS_MUEBLE.filter(t => MUEBLES[t].g === g).map(t => <option key={t} value={t}>{MUEBLES[t].n}</option>)}</optgroup>)}</select>
+      <small className="mut" style={{ display: 'block' }}>{MUEBLES[mobTipo].w.toFixed(2)} × {MUEBLES[mobTipo].d.toFixed(2)} × {MUEBLES[mobTipo].h.toFixed(2)} m · giro {mobRot}°</small>
+      {prevAv.length > 0 && <small data-testid="mob-aviso" style={{ display: 'block', color: '#B91C1C' }}>⚠ {prevAv.join('; ')}</small>}
+    </>}
+    {mueble && !min && <div data-testid="mob-sel"><b>{MUEBLES[mueble.tipo].n}</b> <small className="mut">{mueble.id} · {mueble.auto ? 'automático' : 'manual'}</small>
+      <small className="mut" style={{ display: 'block' }}>{dimsDe(mueble).w.toFixed(2)} × {dimsDe(mueble).d.toFixed(2)} × {dimsDe(mueble).h.toFixed(2)} m · giro {mueble.rot}°</small>
+      {avSel.length > 0 && <small style={{ display: 'block', color: '#B91C1C' }}>⚠ {avSel.join('; ')}</small>}
+      <div className="hrs"><button className="hr" onClick={() => rotarMob(mueble.id)} title="Gira 90° (tecla R con la herramienta activa)"><RotateCw size={ICO} /><span>Rotar</span></button>
+        {mueble.ambId && <button className="hr" title="Vuelve a generar solo la ambientación de este ambiente; no toca equipos, cables ni racks" onClick={() => { if (window.confirm('¿Regenerar la ambientación de este ambiente? Se reemplazan sus muebles (también los editados a mano). Los equipos, cables y racks no se tocan.')) regenerarMob(mueble.ambId!) }}><RefreshCw size={ICO} /><span>Regenerar</span></button>}</div></div>}
+    <button className="hr del" disabled={!puede} onClick={() => sel && (mueble ? quitarMob(sel) : quitar(sel))} title="Elimina la selección (tecla Supr)"><Trash2 size={ICO} /><span>{puede ? `Eliminar ${sel}` : 'Eliminar selección'}</span></button>
     {!puede && <small className="mut">Selecciona un equipo, rack, muro, abertura o ambiente. Los equipos dentro de un rack y el último rack no se eliminan aquí.</small>}
   </aside>
 }

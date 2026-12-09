@@ -17,17 +17,19 @@ import { asignarPuertoDestino } from './engine/puertos'
 import { editarDireccion as editarDirE, editarRed as editarRedE } from './engine/direccionamiento'
 import { focoPara, type Foco } from './views/foco'
 import { SIN_FALLAS, type Fallas } from './engine/simulacion'
+import { conMobiliario, regenerarTodo, type NivelMob, agregarMueble, moverMueble, rotarMueble, quitarMueble, regenerarAmbiente, colorearMuros, murosAfectados, advertencias, type AlcanceColor } from './engine/mobiliario'
+import type { TipoMueble } from './engine/types'
 import { cargarLocal, guardarLocal, borrarLocal, deserializar } from './engine/persist'
 
 export type Vista = 'resumen' | 'plano' | '3d' | 'rack' | 'auditoria' | 'presupuesto' | 'inventario' | 'topologia' | 'comparador' | 'informes' | 'requerimientos' | 'simulacion' | 'etiquetas' | 'plan'
-export type Herramienta = TipoFinal | 'rack' | 'muro' | 'puerta' | 'ventana' | 'ambiente' | 'cable' | null
+export type Herramienta = TipoFinal | 'mobiliario' | 'rack' | 'muro' | 'puerta' | 'ventana' | 'ambiente' | 'cable' | null
 /** Estado de la herramienta «Conectar cable»: medio, extremos y puertos elegidos (null = sin elegir). `rack`: rack tocado para elegir uno de sus equipos. */
 export interface Conexion { medio: Medio; origen: string | null; destino: string | null; pOrigen?: number; pDestino?: number; rack: string | null }
 export const CONEXION0: Conexion = { medio: 'cat6', origen: null, destino: null, rack: null }
-export interface Arrastre { id: string; rack: boolean; piso: number; x: number; z: number; mov: boolean }
+export interface Arrastre { id: string; rack: boolean; mob?: boolean; piso: number; x: number; z: number; mov: boolean }
 interface S {
   esc: Escenario; p: Proyecto; vista: Vista; piso: number; sel: string | null
-  capas: { cables: boolean; wifi: boolean; etiquetas: boolean; xray: boolean; auditoria: boolean; cielo: boolean };
+  capas: { cables: boolean; wifi: boolean; etiquetas: boolean; xray: boolean; auditoria: boolean; cielo: boolean; mobiliario: boolean };
   modoMuros: 'solidos' | 'corte' | 'transparentes'; setModoMuros: (m: 'solidos' | 'corte' | 'transparentes') => void; puertas: Record<string, boolean>; togglePuerta: (id: string) => void // solo visual (3D)
   foco: Foco | null; localizar: (id: string) => boolean
   explosion: number; nivel: number; traza: string | null; presentacion: boolean; paso: number; setPaso: (n: number) => void
@@ -56,7 +58,7 @@ interface S {
   capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
   past: Proyecto[]; future: Proyecto[]; undo: () => void; redo: () => void; moverRack: (id: string, x: number, z: number) => void
   candidatos: { x: number; y: number; ids: string[] } | null; setCandidatos: (c: { x: number; y: number; ids: string[] } | null) => void
-  wifiUI: { banda: Banda; vol: 'mapa' | 'volumen' | 'ambos'; opVol: number; plegado: boolean; consulta: boolean; punto: { piso: number; x: number; z: number } | null }; setWifiUI: (c: Partial<S['wifiUI']>) => void
+  wifiUI: { banda: Banda; vol: 'mapa' | 'volumen' | 'ambos'; opVol: number; opLinea: number; plegado: boolean; consulta: boolean; punto: { piso: number; x: number; z: number } | null }; setWifiUI: (c: Partial<S['wifiUI']>) => void
   editarWifi: (c: ParamsWifiEdit) => void; setMaterialMuro: (id: string, m?: Material) => void
   editarMuro: (id: string, c: CambioMuro) => string | null; cambiarAltura: (piso: number, alto: number, losa: number) => string | null // devuelven el motivo del rechazo o null
   inspUI: { cerrado: boolean; ancho: number }; setInspUI: (c: Partial<S['inspUI']>) => void
@@ -65,6 +67,8 @@ interface S {
   hover: string | null; setHover: (id: string | null) => void // elemento bajo el cursor (resaltado en 2D/3D)
   ping: { o: string; d: string; pick: '' | 'o' | 'd'; sent: string | null }; setPing: (c: Partial<S['ping']>) => void
   fallas: Fallas; toggleOff: (id: string) => void; toggleCut: (id: string) => void; setApagon: (v: boolean) => void; limpiarFallas: () => void
+  mobTipo: TipoMueble; mobRot: 0 | 90 | 180 | 270; setMobTipo: (t: TipoMueble) => void; mobPrev: { piso: number; x: number; z: number } | null; setMobPrev: (v: { piso: number; x: number; z: number } | null) => void
+  regenerarTodoMob: (n: NivelMob) => void; moverMob: (id: string, x: number, z: number) => void; rotarMob: (id: string) => void; quitarMob: (id: string) => void; regenerarMob: (ambId: string) => void; colorMuros: (id: string, color: string | null, alcance: AlcanceColor) => void
   usarProyecto: (p: Proyecto) => void; guardadoEn: string | null; importar: (txt: string) => boolean; reiniciar: () => void
 }
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
@@ -74,6 +78,7 @@ const escQ = (qs.get('esc') === 'fallas' ? 'fallas' : 'ok') as Escenario
 function selValida(nuevo: Proyecto, sel: string | null): string | null {
   if (!sel) return sel
   const id = sel.match(/^(.*)-p\d+$/)?.[1] ?? sel, esDeInventario = (q: Proyecto) => q.dispositivos.some(d => d.id === id) || q.racks.some(r => r.id === id) || q.cables.some(c => c.id === id)
+  if (sel.startsWith('MOB-')) return nuevo.mobiliario?.some(m => m.id === sel) ? sel : null
   return esDeInventario(nuevo) || !esDeInventario(useStore.getState().p) ? sel : null
 }
 function ini_plegado() { try { return localStorage.getItem('nexora.wifi.plegado') === '1' } catch { return false } } // estado plegado del panel WiFi (solo preferencia de interfaz)
@@ -81,7 +86,7 @@ function ini_ui() { try { const u = JSON.parse(localStorage.getItem('nexora.insp
 const hist = (s: { p: Proyecto; past: Proyecto[] }, p: Proyecto) => ({ p, past: [...s.past.slice(-49), s.p], future: [] as Proyecto[] })
 export const useStore = create<S>((set, get) => ({
   esc: (ini?.esc as Escenario) ?? escQ, p: ini?.p ?? demoProyecto(escQ), guardadoEn: ini?.guardadoEn ?? null, vista: (qs.get('vista') as Vista) ?? 'resumen', piso: 1, sel: qs.get('sel'),
-  capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false, cielo: true }, foco: null,
+  capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false, cielo: true, mobiliario: true }, foco: null,
   modoMuros: 'corte', setModoMuros: m => set({ modoMuros: m }), puertas: {}, togglePuerta: id => set(s => ({ puertas: { ...s.puertas, [id]: !s.puertas[id] } })),
   localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
   setEsc: e => set({ fallas: SIN_FALLAS, esc: e, p: demoProyecto(e), sel: null, traza: null }),
@@ -108,7 +113,8 @@ export const useStore = create<S>((set, get) => ({
   editar: false, setEditar: b => set(b ? { editar: true } : { editar: false, herramienta: null, arrastre: null }),
   arrastre: null, setArrastre: a => set({ arrastre: a }),
   soltar: () => { const a = get().arrastre; if (!a) return
-    if (a.mov) { const x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2; set(s => hist(s, a.rack ? moverRackE(s.p, a.id, x, z) : moverFinal(s.p, a.id, x, z))) }
+    if (a.mov && a.mob) { set(s => hist(s, moverMueble(s.p, a.id, a.x, a.z))) }
+    else if (a.mov) { const x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2; set(s => hist(s, a.rack ? moverRackE(s.p, a.id, x, z) : moverFinal(s.p, a.id, x, z))) }
     set({ arrastre: null, sel: a.id }) },
   herramienta: null, setHerramienta: h => set(s => ({ herramienta: h, ...(h ? { rutaEd: false } : {}), ...(h === 'cable' && s.herramienta !== 'cable' ? { conexion: CONEXION0 } : {}) })),
   rackEd: false, setRackEd: b => set({ rackEd: b, rackDrag: null, libreSel: null, ...(b ? { herramienta: null, rutaEd: false } : {}) }), rackDrag: null, setRackDrag: d => set({ rackDrag: d }),
@@ -136,6 +142,7 @@ export const useStore = create<S>((set, get) => ({
   fijarVias: (id, via) => { const r = fijarViasE(get().p, id, via); if (r.error) return r.error; if (r.p !== get().p) set(s => hist(s, r.p)); return null },
   colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s
     const h = s.herramienta; if (h === 'muro' || h === 'ambiente' || h === 'cable') return s
+    if (h === 'mobiliario') { const r = agregarMueble(s.p, s.mobTipo, piso, x, z, s.mobRot); const av = r.avisos; return { ...hist(s, r.p), sel: r.id, ...(av.length ? { aviso: { n: (s.aviso?.n ?? 0) + 1, t: `Mueble colocado: ${av.join('; ')}.`, k: 'warn' as const } } : {}) } }
     const r = h === 'rack' ? agregarRack(s.p, piso, x, z) : h === 'puerta' || h === 'ventana' ? agregarAbertura(s.p, piso, x, z, h) : agregarFinal(s.p, h, piso, x, z)
     return r.id ? { ...hist(s, r.p), sel: r.id } : { aviso: { n: (s.aviso?.n ?? 0) + 1, t: h === 'puerta' || h === 'ventana' ? 'No se pudo colocar: haz clic sobre un muro.' : 'No se pudo colocar el elemento en ese punto.', k: 'warn' as const } } }),
   redimensionar: (w, d, ancla) => { const r = redimE(get().p, w, d, ancla); if (r.error) return r.error; if (r.p !== get().p) set(s => ({ ...hist(s, r.p), foco: null })); return null },
@@ -165,10 +172,17 @@ export const useStore = create<S>((set, get) => ({
   moverRack: (id, x, z) => set(s => hist(s, moverRackE(s.p, id, x, z))),
   fallas: SIN_FALLAS,
   candidatos: null, setCandidatos: c => set({ candidatos: c }),
-  wifiUI: { banda: '5', vol: 'ambos', opVol: 0.4, plegado: ini_plegado(), consulta: false, punto: null }, setWifiUI: c => set(s => { if (c.plegado !== undefined) try { localStorage.setItem('nexora.wifi.plegado', c.plegado ? '1' : '0') } catch {} return { wifiUI: { ...s.wifiUI, ...c } } }),
+  wifiUI: { banda: '5', vol: 'ambos', opVol: 0.12, opLinea: 0.6, plegado: ini_plegado(), consulta: false, punto: null }, setWifiUI: c => set(s => { if (c.plegado !== undefined) try { localStorage.setItem('nexora.wifi.plegado', c.plegado ? '1' : '0') } catch {} return { wifiUI: { ...s.wifiUI, ...c } } }),
   editarMuro: (id, c) => { const r = editarMuroE(get().p, id, c); if (r.error) return r.error; if (r.p !== get().p) set(s => hist(s, r.p)); return null },
   cambiarAltura: (piso, alto, losa) => { const r = cambiarAlturaE(get().p, piso, alto, losa); if (r.error) return r.error; set(s => ({ ...hist(s, r.p), foco: null })); return null },
   editarWifi: c => set(s => hist(s, editarParamsE(s.p, c))), setMaterialMuro: (id, m) => set(s => { const q = setMaterialE(s.p, id, m); return q === s.p ? s : hist(s, q) }),
+  mobTipo: 'escritorio', mobRot: 0, setMobTipo: t => set({ mobTipo: t, herramienta: 'mobiliario', rutaEd: false }), mobPrev: null, setMobPrev: v => set({ mobPrev: v }),
+  regenerarTodoMob: n => set(s => hist(s, regenerarTodo(s.p, n))),
+  moverMob: (id, x, z) => set(s => hist(s, moverMueble(s.p, id, x, z))),
+  rotarMob: id => set(s => { const m = s.p.mobiliario?.find(k => k.id === id); if (!m) return { mobRot: ((s.mobRot + 90) % 360) as 0 | 90 | 180 | 270 }; return hist(s, rotarMueble(s.p, id)) }),
+  quitarMob: id => set(s => ({ ...hist(s, quitarMueble(s.p, id)), sel: s.sel === id ? null : s.sel })),
+  regenerarMob: ambId => set(s => hist(s, regenerarAmbiente(s.p, ambId))),
+  colorMuros: (id, color, alcance) => set(s => hist(s, colorearMuros(s.p, murosAfectados(s.p, id, alcance), color))),
   hover: null, setHover: id => set(s => (s.hover === id ? s : { hover: id })),
   ping: { o: '', d: '', pick: '', sent: null }, setPing: c => set(s => ({ ping: { ...s.ping, ...c } })),
   toggleOff: id => set(s => ({ fallas: { ...s.fallas, off: s.fallas.off.includes(id) ? s.fallas.off.filter(x => x !== id) : [...s.fallas.off, id] } })),
@@ -180,8 +194,12 @@ export const useStore = create<S>((set, get) => ({
   reiniciar: () => { borrarLocal(); set({ p: demoProyecto('ok'), esc: 'ok', sel: null, traza: null, guardadoEn: null, past: [], future: [], fallas: SIN_FALLAS }) },
 }))
 // Autoguardado con debounce ante cualquier cambio del proyecto.
+/** Ambientación: se genera una sola vez por ambiente (también al abrir proyectos antiguos). No entra al historial ni toca la infraestructura técnica. */
+useStore.subscribe(s => { const q = conMobiliario(s.p); if (q !== s.p) useStore.setState({ p: q }) })
+useStore.setState(s => ({ p: conMobiliario(s.p) }))
 let t: ReturnType<typeof setTimeout> | undefined
 useStore.subscribe((s, prev) => {
   if (s.p === prev.p && s.esc === prev.esc) return
   clearTimeout(t); t = setTimeout(() => { guardarLocal(s.p, s.esc); useStore.setState({ guardadoEn: new Date().toISOString() }) }, 500)
 })
+if (typeof window !== 'undefined' && location.search.includes('diag')) (window as any).__store = useStore // ?diag: acceso de solo lectura para verificación

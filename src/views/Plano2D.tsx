@@ -20,6 +20,7 @@ import { COLOR, useAlertas } from './Scene3D'
 import { Icono, ETIQUETA_ICONO, type TipoIcono } from './iconos'
 import type { Dispositivo } from '../engine/types'
 import { TIPOS_FINAL } from '../engine/edicion'
+import { huellaMueble, advertencias } from '../engine/mobiliario'
 
 const GRAF = '#292D32', PISO = '#FFFFFF'
 const tipoDe = (d: Dispositivo): TipoIcono => {
@@ -27,7 +28,7 @@ const tipoDe = (d: Dispositivo): TipoIcono => {
   return d.id.includes('-CAM') ? 'camara' : d.id.includes('-TEL') ? 'telefono' : d.id.includes('-IMP') ? 'impresora' : 'pc'
 }
 export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo: incrustado en el informe (sin adaptarse al espacio disponible)
-  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, colocar, trazar, moverFinal, moverRack, editar, elegirConexion, conexion, rutaEd, setRutaEd, setRutaDrag, fijarVias } = useStore(), prevCon = useConexionPrevia()
+  const { p, piso, select, sel, capas, capa, setPiso, wifiOp, setWifiOp, herramienta, colocar, trazar, moverFinal, moverRack, editar, elegirConexion, conexion, rutaEd, setRutaEd, setRutaDrag, fijarVias, moverMob, setMobPrev, mobPrev, mobTipo, mobRot } = useStore(), prevCon = useConexionPrevia()
   const [trazo, setTrazo] = useState<{ x: number; z: number } | null>(null), [hover, setHover] = useState<{ x: number; z: number } | null>(null), hv = useStore(s => s.hover), setHv = useStore(s => s.setHover), setCandidatos = useStore(s => s.setCandidatos)
   const { w: W, d: D } = huellaDe(p), S = Math.max(14, Math.min(60, 820 / W, 470 / D)) // px por metro: el lienzo siempre cabe
   const f = Math.min(1.5, Math.max(0.45, S / 34)) // los símbolos escalan con el lienzo
@@ -41,7 +42,7 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
   const capVia = useRef(false)
   const cabSel = p.cables.find(c => c.id === sel)
   const pan = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null), panMovido = useRef(false)
-  const [drag, setDrag] = useState<{ id: string; rack: boolean; x: number; z: number; mov: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; rack: boolean; mob?: boolean; x: number; z: number; mov: boolean } | null>(null)
   const bad = useMemo(() => new Set(validar(p).filter(h => h.estado === 'no_cumple').map(h => h.elemento)), [p])
   const sim = useSim(), al = useAlertas()
   const pisos = Array.from({ length: Math.max(...p.dispositivos.map(d => d.piso), 1) }, (_, i) => i + 1)
@@ -54,6 +55,7 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
   const pos = (id: string, x: number, z: number) => (drag?.id === id && drag.mov ? { x: drag.x, z: drag.z } : { x, z })
   const aM = (e: { clientX: number; clientY: number }) => { const sv = svgRef.current!, pt = sv.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(sv.getScreenCTM()!.inverse()); return { x: (q.x - 60) / S, z: (q.y - 64) / S } }
   const iniciaArrastre = (e: React.PointerEvent, id: string, rack: boolean, x: number, z: number) => { if (!editar || herramienta) return; e.stopPropagation(); svgRef.current?.setPointerCapture(e.pointerId); setDrag({ id, rack, x, z, mov: false }) }
+  const iniciaMob = (e: React.PointerEvent, id: string, x: number, z: number) => { if (!editar || herramienta !== 'mobiliario') return; e.stopPropagation(); svgRef.current?.setPointerCapture(e.pointerId); setDrag({ id, rack: false, mob: true, x, z, mov: false }) }
   const dim = useRef({ VW: 1, VH: 1 }) // dimensiones del viewBox, para el manejador de rueda registrado una sola vez
   /** Zoom multiplicativo anclado al punto (fx, fy) ∈ [0,1]² del elemento: ese punto del plano queda bajo el cursor. */
   const zoomPor = (fx: number, fy: number, factor: number) => setVz(v => { const { VW: w, VH: h } = dim.current, k = Math.min(10, Math.max(0.6, v.k * factor)); if (k === v.k) return v
@@ -69,9 +71,10 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
     if (vd) { if (!capVia.current) { capVia.current = true; svgRef.current?.setPointerCapture(e.pointerId) } const m = aM(e); setVd({ ...vd, x: Math.round(Math.min(W - 0.5, Math.max(0.5, m.x)) * 2) / 2, z: Math.round(Math.min(D - 0.5, Math.max(0.5, m.z)) * 2) / 2 }); return }
     if (pan.current) { const r = svgRef.current!.getBoundingClientRect(), dx = e.clientX - pan.current.x, dy = e.clientY - pan.current.y; if (Math.hypot(dx, dy) > 4) pan.current.moved = true
       if (pan.current.moved) setVz({ k: vz.k, x: pan.current.vx - dx * (VW / vz.k) / r.width, y: pan.current.vy - dy * (VH / vz.k) / r.height }); return }
-    if (!drag) { if (trazo) { const m = aM(e); setHover({ x: Math.round(m.x * 2) / 2, z: Math.round(m.z * 2) / 2 }) } return }; const m = aM(e); setDrag({ ...drag, x: Math.min(W - 0.5, Math.max(0.5, m.x)), z: Math.min(D - 0.5, Math.max(0.5, m.z)), mov: true }) }
+    if (!drag) { if (herramienta === 'mobiliario' && editar) { const m = aM(e); setMobPrev({ piso, x: m.x, z: m.z }) } if (trazo) { const m = aM(e); setHover({ x: Math.round(m.x * 2) / 2, z: Math.round(m.z * 2) / 2 }) } return }; const m = aM(e); setDrag({ ...drag, x: Math.min(W - 0.5, Math.max(0.5, m.x)), z: Math.min(D - 0.5, Math.max(0.5, m.z)), mov: true }) }
   const suelta = () => { if (vd && cabSel) { const nv = viaPrev!; const ant = cabSel.via?.[vd.i]; setVd(null); setRutaDrag(false); if (!ant || ant[0] !== vd.x || ant[1] !== vd.z) setErrVia(fijarVias(cabSel.id, nv) ?? ''); return }
     if (pan.current) { panMovido.current = pan.current.moved; pan.current = null; return }
+    if (drag?.mob) { if (drag.mov) { moverMob(drag.id, drag.x, drag.z); panMovido.current = true; setTimeout(() => { panMovido.current = false }, 80) } select(drag.id); setDrag(null); return }
     if (drag?.mov) (drag.rack ? moverRack : moverFinal)(drag.id, Math.round(drag.x * 2) / 2, Math.round(drag.z * 2) / 2); if (drag) select(drag.id); setDrag(null) }
   const clicPlano = (e: React.MouseEvent) => { if (panMovido.current) { panMovido.current = false; return }
     if (!editar || !herramienta || (e.target as Element).closest('[data-obj]')) return; const m = aM(e); if (m.x < 0 || m.z < 0 || m.x > W || m.z > D) return
@@ -148,6 +151,12 @@ export default function Plano2D({ fijo = false }: { fijo?: boolean }) { // fijo:
         {wifiUI.consulta && wifiUI.punto && wifiUI.punto.piso === piso && <g pointerEvents="none"><circle cx={wifiUI.punto.x * S} cy={wifiUI.punto.z * S} r={7} fill="none" stroke="#292D32" strokeWidth={2} /><circle cx={wifiUI.punto.x * S} cy={wifiUI.punto.z * S} r={2} fill="#292D32" /></g>}
         {/* conos de cámaras */}
         {fin.filter(d => tipoDe(d) === 'camara').map(d => <polygon key={d.id} points={`${d.x * S},${d.z * S} ${(d.x - 1.4) * S},${(d.z - 2.8) * S} ${(d.x + 1.4) * S},${(d.z - 2.8) * S}`} fill="#EA580C" opacity={0.1} pointerEvents="none" />)}
+        {capas.mobiliario && (p.mobiliario ?? []).filter(m => m.piso === piso).map(m => { const q = drag?.mob && drag.id === m.id ? { ...m, x: drag.x, z: drag.z } : m, h = huellaMueble(q), act = editar && herramienta === 'mobiliario', planta = m.tipo.startsWith('planta')
+          return <g key={m.id} data-obj={act ? '' : undefined} data-mueble={m.id} pointerEvents={act ? 'auto' : 'none'} onPointerDown={e => iniciaMob(e, m.id, m.x, m.z)} onClick={() => act && select(m.id)} style={{ cursor: act ? 'grab' : 'default' }}>
+            {planta ? <circle cx={q.x * S} cy={q.z * S} r={h.w * S / 2} fill="#9BC79B" stroke={sel === m.id ? '#EA580C' : '#4F8A52'} strokeWidth={sel === m.id ? 2.5 : 1} /> : <rect x={(q.x - h.w / 2) * S} y={(q.z - h.d / 2) * S} width={h.w * S} height={h.d * S} rx={2} fill={sel === m.id ? '#FED7AA' : '#EFE6D8'} stroke={sel === m.id ? '#EA580C' : '#B9A88F'} strokeWidth={sel === m.id ? 2.5 : 0.8} opacity={0.92} />}
+          </g> })}
+        {herramienta === 'mobiliario' && editar && mobPrev && mobPrev.piso === piso && (() => { const m = { id: '__p', tipo: mobTipo, piso, rot: mobRot, x: Math.round(mobPrev.x * 4) / 4, z: Math.round(mobPrev.z * 4) / 4 } as const, h = huellaMueble(m), av = advertencias(p, m)
+          return <rect data-testid="mob-fantasma-2d" pointerEvents="none" x={(m.x - h.w / 2) * S} y={(m.z - h.d / 2) * S} width={h.w * S} height={h.d * S} rx={2} fill={av.length ? '#DC262655' : '#16A34A44'} stroke={av.length ? '#DC2626' : '#16A34A'} strokeWidth={1.5} strokeDasharray="5 3" /> })()}
         {/* cables */}
         {capas.cables && tramos.map(({ c, pts: tp }) => {
           const pts = tp.map(q => `${q[0] * S},${q[2] * S}`).join(' '), malo = bad.has(c.id), hot = sel === c.id

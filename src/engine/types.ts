@@ -29,18 +29,22 @@ export interface Cable {
 }
 /** Geometría arquitectónica por piso (m). Los muros son siempre horizontales o verticales. */
 export type MaterialMuro = 'tabique' | 'madera' | 'vidrio' | 'ladrillo' | 'hormigon'
-export interface Muro { id: string; x1: number; z1: number; x2: number; z2: number; tipo: 'exterior' | 'interior' | 'vidrio'; material?: MaterialMuro; alto?: number } // material: si falta, se deduce del tipo
+export interface Muro { id: string; x1: number; z1: number; x2: number; z2: number; tipo: 'exterior' | 'interior' | 'vidrio'; material?: MaterialMuro; alto?: number; color?: string } // color = acabado visual (hex); independiente del material constructivo, que es lo único que usan los cálculos. material: si falta, se deduce del tipo
 export interface Abertura { id: string; muroId: string; pos: number; ancho: number; tipo: 'puerta' | 'ventana' } // pos = distancia (m) desde el inicio del muro
 export interface Ambiente { id: string; nombre: string; x: number; z: number; w: number; d: number; color: string; uso: 'general' | 'telecom' | 'recepcion' | 'reuniones' | 'ducto'; lx?: number; lz?: number }
 /** Altura interior (suelo a cielo) y espesor de la separación vertical entre plantas (losa y cielo falso), en m. */
 export interface PisoAltura { piso: number; alto: number; losa: number }
 export interface PlantaPiso { piso: number; muros: Muro[]; aberturas: Abertura[]; ambientes: Ambiente[] }
+/** Mobiliario REFERENCIAL (decorativo): no es inventario, no entra al presupuesto y no interviene en ningún cálculo técnico. Estado central compartido por 2D y 3D. */
+export type TipoMueble = 'escritorio' | 'escritorioDoble' | 'escritorioEjecutivo' | 'estacionGrupo' | 'divisor' | 'cajonera' | 'archivadorAlto' | 'archivadorBajo' | 'estanteria' | 'biblioteca' | 'mostrador' | 'sofa' | 'sillon' | 'mesaCentro' | 'mesaReuniones' | 'silla' | 'sillaVisita' | 'pizarra' | 'pantalla' | 'mesaTecnica' | 'auxiliar' | 'plantaS' | 'plantaM' | 'plantaL' | 'papelero' | 'mesaDescanso'
+export interface Mueble { id: string; tipo: TipoMueble; piso: number; x: number; z: number; rot: 0 | 90 | 180 | 270; w?: number; ambId?: string; auto?: boolean } // x,z = centro (m); rot: hacia dónde mira el frente (0 = +z); w: largo variable (mesas)
 export interface Proyecto {
   nombre: string; cliente: string; demo: boolean
   racks: Rack[]; dispositivos: Dispositivo[]; cables: Cable[]
   tarifaCLPkWh: number; presupuestoClienteCLP: number
   upsId?: string; upsDeviceId?: string
   crecimiento: number // 0.3 = 30%
+  mobiliario?: Mueble[]; mobGen?: string[]; mobNivel?: 'minimalista' | 'profesional' | 'completa' // ambientes ya amueblados (no se vuelven a generar salvo orden explícita)
   pisos?: PisoAltura[] // alturas por piso; si falta: 2,7 m interiores + 0,3 m de losa (paso de 3 m)
   huella?: { w: number; d: number } // lienzo (m), igual para todos los pisos; si falta: 24 × 14 m
   plantas?: PlantaPiso[] // si falta, se usa la planta tipo estimada 24 × 14 m

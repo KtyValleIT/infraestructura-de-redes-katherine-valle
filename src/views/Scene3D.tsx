@@ -18,7 +18,9 @@ import { useConexionPrevia } from './Conexion'
 import { plantaDe, largoMuro, huellaDe } from '../engine/planta'
 import { altoInterior, altoMuro, cotaPiso } from '../engine/alturas'
 import { espesorVisual, materialDe } from '../engine/wifi'
-import { MuroPieza, Puerta, Ventana, Puesto, Ambientacion, PisosAmbiente, CieloRaso, Decoracion, matPiso } from './Arquitectura3D'
+import { Cobertura3D } from './Cobertura3D'
+import { Mobiliario3D } from './Mobiliario3D'
+import { MuroPieza, Puerta, Ventana, Puesto, PisosAmbiente, CieloRaso, matPiso } from './Arquitectura3D'
 import { Cuerpo, Gabinete, PatchCord, AP3D, Camara3D, ContornoSuelo, RelojLeds, dispPuertos, posPuerto, UH, type EstPuerto } from './Telecom3D'
 import { ping, claveRes } from '../engine/conectividad'
 import type { Fallas } from '../engine/simulacion'
@@ -100,7 +102,7 @@ function MuroPlanta({ m, abs, op, alt, corte, centro }: { m: PlantaPiso['muros']
   const click = () => { const st = useStore.getState(); if (!(st.editar && st.herramienta)) sel(m.id) }
   const L = largoMuro(m), ux = (m.x2 - m.x1) / L, uz = (m.z2 - m.z1) / L, P = (t: number): [number, number] => [m.x1 + ux * t, m.z1 + uz * t]
   const mat = materialDe(m), z = true, nx = -uz, nz = ux
-  const pz = (k: string, a: [number, number], b: [number, number], y0: number, h: number, extra: object = {}) => <MuroPieza key={k} a={a} b={b} y0={y0} h={h} op={op} mat={mat} esp={esp} onClick={click} corte={corte} zocalo={z && y0 === 0} {...extra} />
+  const pz = (k: string, a: [number, number], b: [number, number], y0: number, h: number, extra: object = {}) => <MuroPieza key={k} a={a} b={b} y0={y0} h={h} op={op} mat={mat} esp={esp} onClick={click} corte={corte} zocalo={z && y0 === 0} color={m.color} {...extra} />
   const sorted = [...abs].sort((x, y) => x.pos - y.pos); const out: React.ReactNode[] = []; let t = 0
   sorted.forEach(a => {
     const A = P(a.pos), B = P(a.pos + a.ancho), dint = Math.min(2.1, tope)
@@ -123,9 +125,9 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
   const evitar = useMemo<[number, number, number][]>(() => [...p.dispositivos.filter(d => d.piso === n).map(d => [d.x, d.z, 1.3] as [number, number, number]), ...p.racks.filter(r => r.piso === n).map(r => [r.x, r.z, 1.5] as [number, number, number]),
     ...pl.aberturas.filter(a => a.tipo === 'puerta').flatMap(a => { const m = pl.muros.find(k => k.id === a.muroId); if (!m) return []; const L = largoMuro(m) || 1, t = (a.pos + a.ancho / 2) / L; return [[m.x1 + (m.x2 - m.x1) * t, m.z1 + (m.z2 - m.z1) * t, 1.5 + a.ancho / 2] as [number, number, number]] })], [p, n, pl])
   return <group position={[0, y, 0]}>
-    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#DADCE0" roughness={0.95} /></mesh>
-    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><primitive object={matPiso('hormigon', n === 1 ? '#C9CBD0' : '#E6E7EA', 0.9)} attach="material" /></mesh>
-    <PisosAmbiente ambientes={pl.ambientes} W={W} D={D} />{!capas.xray && <><Ambientacion ambientes={pl.ambientes} /><Decoracion ambientes={pl.ambientes} evitar={evitar} /></>}
+    <mesh position={[W / 2, -0.07, D / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }} onPointerMove={e => { if (editar && herramienta === 'mobiliario') useStore.getState().setMobPrev({ piso: n, x: e.point.x, z: e.point.z }) }}><boxGeometry args={[W, 0.06, D]} /><meshStandardMaterial color="#DADCE0" roughness={0.95} /></mesh>
+    <mesh position={[(edif.x0 + edif.x1) / 2, -0.05, (edif.z0 + edif.z1) / 2]} receiveShadow onClick={e => { if (editar && herramienta) { e.stopPropagation(); colocar(n, e.point.x, e.point.z) } }} onPointerMove={e => { if (editar && herramienta === 'mobiliario') useStore.getState().setMobPrev({ piso: n, x: e.point.x, z: e.point.z }) }}><boxGeometry args={[Math.max(0.1, edif.x1 - edif.x0), 0.1, Math.max(0.1, edif.z1 - edif.z0)]} /><primitive object={matPiso('hormigon', n === 1 ? '#C9CBD0' : '#E6E7EA', 0.9)} attach="material" /></mesh>
+    <PisosAmbiente ambientes={pl.ambientes} W={W} D={D} />{!capas.xray && capas.mobiliario && <Mobiliario3D n={n} />}
     {capas.wifi && !enRack && vol !== 'volumen' && <MapaPiso n={n} W={W} D={D} />}
     {pl.muros.map(m => <MuroPlanta key={m.id} m={m} abs={pl.aberturas.filter(x => x.muroId === m.id)} op={op} alt={alt} corte={corte} centro={[(edif.x0 + edif.x1) / 2, (edif.z0 + edif.z1) / 2]} />)}
     {capas.cielo && <CieloRaso x0={edif.x0} x1={edif.x1} z0={edif.z0} z1={edif.z1} alt={alt} />}
@@ -144,7 +146,7 @@ function Piso({ n, p }: { n: number; p: Proyecto }) {
         {al[d.id] && <group position={[0, 1.9, 0]}><Badge a={al[d.id]} /></group>}
         {sim.estado[d.id] && sim.estado[d.id] !== 'ok' && <mesh position={[0, 1.6, 0]}><sphereGeometry args={[0.18]} /><meshBasicMaterial color="#DC2626" /></mesh>}
         {capas.etiquetas && <HtmlEstable position={[0, 1.4, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'none', fontSize: 10, background: '#FFFFFF', padding: '1px 4px', borderRadius: 4 }}>{d.id}</div></HtmlEstable>}
-        {ap && capas.wifi && !enRack && vol !== 'mapa' && emisores.has(d.id) && <Cobertura ya={alt - 0.222} ra={Math.min(40, radioAbierto(prm, banda, prm.umbrales.aceptable))} rf={Math.min(40, radioAbierto(prm, banda, prm.umbrales.fuerte))} />}
+        {ap && capas.wifi && !enRack && vol !== 'mapa' && emisores.has(d.id) && <Cobertura3D ap={d} ya={alt - 0.222} banda={banda} />}
       </group>
     })}
   </group>

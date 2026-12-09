@@ -11,8 +11,8 @@ export const BOX = new THREE.BoxGeometry(1, 1, 1), CIL = new THREE.CylinderGeome
 export const std = (color: string, rough = 0.7, metal = 0, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra })
 export const MAT = {
   madera: std('#9A6B43', 0.65), maderaClara: std('#C4A07A', 0.6), maderaOscura: std('#6F4E37', 0.6),
-  plastico: std('#2B2D31', 0.55), plasticoClaro: std('#D4D4D8', 0.5), metal: std('#B4B6BC', 0.38, 0.85, { map: textura('metal') }), metalOscuro: std('#5B5B63', 0.42, 0.8, { map: textura('metal') }), archivo: std('#B9C1CB', 0.45, 0.6, { map: textura('metal') }), planta: std('#3F7D4E', 0.85), maceta: std('#E7E5E4', 0.5),
-  tela: std('#3F3F46', 0.95), pantalla: std('#0B1220', 0.25, 0, { emissive: '#1E3A5F', emissiveIntensity: 0.55 }),
+  plastico: std('#3B3E46', 0.55), plasticoClaro: std('#D4D4D8', 0.5), metal: std('#B4B6BC', 0.38, 0.85, { map: textura('metal') }), metalOscuro: std('#5B5B63', 0.42, 0.8, { map: textura('metal') }), archivo: std('#B9C1CB', 0.45, 0.6, { map: textura('metal') }), planta: std('#3F7D4E', 0.85), maceta: std('#E7E5E4', 0.5),
+  tela: std('#4C5565', 0.95), pantalla: std('#0B1220', 0.25, 0, { emissive: '#1E3A5F', emissiveIntensity: 0.55 }),
   marco: std('#E5E7EB', 0.45, 0.2), zocalo: std('#6B7078', 0.7),
   vidrio: std('#BFD7DE', 0.05, 0.1, { transparent: true, opacity: 0.28, depthWrite: false }),
 }
@@ -105,12 +105,12 @@ const Tramo = ({ a, b, y0 = 0, children, onClick }: { a: [number, number]; b: [n
 }
 export const CORTE = 1.1 // altura del antepecho sólido del corte de visibilidad (solo visual)
 /** Pieza de muro. Con `corte`, la parte sobre CORTE se vuelve translúcida para ver el interior sin cambiar la geometría usada por los cálculos. */
-export function MuroPieza({ a, b, y0 = 0, h, op, mat, esp, onClick, corte, zocalo }: { a: [number, number]; b: [number, number]; y0?: number; h: number; op: number; mat: MaterialMuro; esp: number; onClick?: () => void; corte?: boolean; zocalo?: boolean }) {
+export function MuroPieza({ a, b, y0 = 0, h, op, mat, esp, onClick, corte, zocalo, color }: { color?: string; a: [number, number]; b: [number, number]; y0?: number; h: number; op: number; mat: MaterialMuro; esp: number; onClick?: () => void; corte?: boolean; zocalo?: boolean }) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01 || h < 0.01) return null
   const col = COLOR_MURO[mat], vid = mat === 'vidrio', piezas: [number, number, number][] = [] // [y inicio, alto, opacidad]
   if (corte && !vid && y0 + h > CORTE + 0.01) { if (y0 < CORTE) piezas.push([y0, CORTE - y0, op]); piezas.push([Math.max(y0, CORTE), y0 + h - Math.max(y0, CORTE), op * 0.2]) } else piezas.push([y0, h, vid ? Math.min(op, 0.28) : op])
   return <Tramo a={a} b={b} onClick={onClick}>
-    {piezas.map(([ys, hh, o], i) => <mesh key={i} geometry={BOX} material={vid ? MAT.vidrio : TEX_MURO[mat] ? matOp(TEX_MURO[mat]!.c, o, mat === 'madera' ? 0.6 : 0.9, TEX_MURO[mat]!.t) : matOp(col, o, 0.85)} position={[0, ys + hh / 2, 0]} scale={[L, hh, esp]} castShadow={o >= 0.9} receiveShadow raycast={corte && o < op ? () => null : undefined} />)}
+    {piezas.map(([ys, hh, o], i) => <mesh key={i} geometry={BOX} material={vid ? MAT.vidrio : color ? matOp(color, o, mat === 'madera' ? 0.6 : 0.88, mat === 'madera' ? 'madera' : 'pintura') : TEX_MURO[mat] ? matOp(TEX_MURO[mat]!.c, o, mat === 'madera' ? 0.6 : 0.9, TEX_MURO[mat]!.t) : matOp(col, o, 0.85)} position={[0, ys + hh / 2, 0]} scale={[L, hh, esp]} castShadow={o >= 0.9} receiveShadow raycast={corte && o < op ? () => null : undefined} />)}
     {zocalo && y0 === 0 && !vid && op > 0.5 && <mesh geometry={BOX} material={MAT.zocalo} position={[0, 0.05, 0]} scale={[L, 0.1, esp + 0.03]} raycast={() => null} />}
   </Tramo>
 }
