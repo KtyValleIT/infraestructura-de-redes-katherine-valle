@@ -10,6 +10,7 @@ import { modelo } from '../engine/catalog'
 import { poeDemandaSwitch } from '../engine/calc'
 import { ledsSwitch } from '../engine/simulacion'
 import { useSim } from './useSim'
+import { patchCordsRack } from '../engine/patchcords'
 import { yPiso, focoPara, inspeccionaRack, idPuerto, distanciaEncuadre, type Foco } from './foco'
 import { validarColocacion } from '../engine/rack'
 import type { Cable, Dispositivo, PlantaPiso, Proyecto } from '../engine/types'
@@ -235,7 +236,7 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
   const ds = p.dispositivos.filter(d => d.rackId === r.id), mapa = useMemo(() => mapaPuertos(p), [p]), act = useActividad(p)
   const ocup = useMemo(() => { const o: boolean[] = []; ds.forEach(d => { const u = modelo(d.modeloId).u; for (let k = 0; k < u; k++) o[(d.uPos ?? 1) + k] = true }); return o }, [p, r.id])
   const pos = (d: Dispositivo, n: number): [number, number, number] | null => { if (!d.modeloId) return null; const m = modelo(d.modeloId), hh = m.u * UH - 0.004, [x, y] = posPuerto(dispPuertos(m.categoria, m.puertos, m.sfp), n - 1, hh); return [x, 0.05 + ((d.uPos ?? 1) - 1) * UH + hh / 2 + y, 0.1 + 0.232] }
-  const cords = useMemo(() => !detRack ? [] : p.cables.filter(c => c.ppId && c.ppPuerto && c.pDestino).map(c => { const pp = ds.find(d => d.id === c.ppId), sw = ds.find(d => d.id === c.destino), a = pp && pos(pp, c.ppPuerto!), b = sw && pos(sw, c.pDestino!); return a && b ? { c, a, b } : null }).filter(Boolean) as { c: Cable; a: [number, number, number]; b: [number, number, number] }[], [p, r.id, detRack])
+  const cords = useMemo(() => !detRack ? [] : patchCordsRack(p).filter(k => k.rackId === r.id), [p, r.id, detRack])
   return <group position={[q.x, yPiso(p, r.piso, explosion), q.z]}>
     <mesh position={[0, h / 2 + 0.05, 0]} onClick={e => { e.stopPropagation(); if (herramienta === 'cable') useStore.getState().elegirConexion(r.id); else select(r.id) }} onPointerDown={e => { if (!editar || herramienta) return; e.stopPropagation(); setArrastre({ id: r.id, rack: true, piso: r.piso, x: r.x, z: r.z, mov: false }) }} onPointerOver={e => { e.stopPropagation(); useStore.getState().setHover(r.id) }} onPointerOut={() => useStore.getState().setHover(null)}>
       <boxGeometry args={[0.62, h + 0.1, 0.65]} /><meshBasicMaterial color={al ? AL[al.e] : '#FFFFFF'} transparent opacity={al ? 0.22 : 0} depthWrite={false} /></mesh>
@@ -245,7 +246,7 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
       return <mesh position={[0, 0.05 + (arr.u - 1) * UH + hh / 2, 0.325]} raycast={() => null} renderOrder={7}><boxGeometry args={[0.6, hh, 0.07]} /><meshBasicMaterial color={arr.ok ? '#16A34A' : '#DC2626'} transparent opacity={0.42} depthWrite={false} /></mesh> })()}
     <group position={[0, h + 0.2, 0]}><Badge a={al} /></group>
     {ds.map(d => <Equipo key={d.id} d={d} p={p} sel={sel === d.id} mapa={mapa} act={act} />)}
-    {cords.map(({ c, a, b }) => <PatchCord key={c.id} a={a} b={b} color={fallas.cut.includes(c.id) ? '#9CA3AF' : COLOR[c.medio]} activo={act.cables.has(c.id)} />)}
+    {cords.map(k => { const c = p.cables.find(x => x.id === k.cableId)!; return <PatchCord key={k.id} a={k.a} b={k.b} color={fallas.cut.includes(c.id) ? '#9CA3AF' : COLOR[c.medio]} activo={act.cables.has(c.id)} sel={sel === k.id} onSel={() => select(k.id)} /> })}
   </group>
 }
 function Equipo({ d, p, sel, mapa, act }: { d: Proyecto['dispositivos'][0]; p: Proyecto; sel: boolean; mapa: Map<string, Cable>; act: Act }) {

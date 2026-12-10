@@ -4,6 +4,8 @@ import { conPuertos } from './puertos'
 import { presupuesto, metricasRack, cargaUPS, autonomiaUPS, largoRuta, BTU_POR_W } from './calc'
 import { cubicar, canaletaCompartida, salidas, precioDe, TARIFA_HH } from './cubicacion'
 import { conectar } from './conexion'
+import { patchCordsRack, usoPuerto, patchCordDe, comercialDe, LARGOS_COMERCIALES } from './patchcords'
+import { modelo as mdl } from './catalog'
 import { riesgosDe, nivelRiesgo, etiquetaRiesgo } from './riesgos'
 import { planBase, programar } from './plan'
 import { rssi, ALT_RECEPTOR, AP_BAJO_CIELO, paramsDe, apsDe } from './wifi'
@@ -112,5 +114,50 @@ describe('10.1 riesgos y plan', () => {
     const p = demoProyecto('ok'), b0 = presupuesto(p), b1 = presupuesto({ ...p, precios: { 'sw-ubnt-pro24': { unit: 750000, estado: 'cotizado' } } })
     expect(b0.manoObra).toBe(604000); expect(b1.manoObra).toBe(604000)
     expect(b1.contingencia).toBe(319715); expect(b1.neto).toBe(6714015); expect(b1.iva).toBe(1275663); expect(b1.total).toBe(7989678)
+  })
+  describe('patch cords internos del rack (derivados del modelo)', () => {
+    const p = demoProyecto('ok'), cords = patchCordsRack(p), UH = 0.04445
+    it('hay un patch cord por enlace horizontal con patch panel, sin crear cables nuevos', () => {
+      const hz = p.cables.filter(c => c.ppId && c.ppPuerto && c.pDestino)
+      expect(cords.length).toBe(hz.length); expect(cords.length).toBe(22)
+      expect(new Set(cords.map(k => k.id)).size).toBe(22); expect(p.cables.some(c => c.id.startsWith('PC-'))).toBe(false)
+    })
+    it('P02-PP01 puerto 6: el puerto no está libre, expone cable, medio, switch y puerto remoto', () => {
+      const c = p.cables.find(x => x.ppId === 'P02-PP01' && x.ppPuerto === 6)!; expect(c).toBeTruthy()
+      const u = usoPuerto(p, 'P02-PP01', 6); expect(u.cara).toBe('patch'); expect(u.cable!.id).toBe(c.id); expect(u.cord!.swId).toBe(c.destino); expect(u.cord!.swPuerto).toBe(c.pDestino); expect(c.medio).toBe('cat6')
+      const us = usoPuerto(p, c.destino, c.pDestino!); expect(us.cable!.id).toBe(c.id); expect(us.cord!.id).toBe(u.cord!.id)
+      expect(patchCordDe(p, `PC-${c.id}`)!.cableId).toBe(c.id)
+    })
+    it('puertos del patch panel sin cable siguen libres; ocupados = cables con ppPuerto', () => {
+      const libres = Array.from({ length: 24 }, (_, i) => i + 1).filter(n => usoPuerto(p, 'P02-PP01', n).cara === 'libre').length
+      expect(libres).toBe(24 - p.cables.filter(c => c.ppId === 'P02-PP01').length)
+    })
+    it('geometría independiente: dy = ΔU + desfase de fila, dx por columnas, recorrido = dx + dy + 0,10', () => {
+      const k = cords.find(x => x.ppId === 'P02-PP01')!, pp = p.dispositivos.find(d => d.id === k.ppId)!, sw = p.dispositivos.find(d => d.id === k.swId)!
+      const hh = UH - 0.004, fila = (n: number) => ((n - 1) % 2 ? -hh * 0.18 : hh * 0.12)
+      const dy = Math.abs((pp.uPos! - sw.uPos!) * UH + fila(k.ppPuerto) - fila(k.swPuerto))
+      const dxPP = -0.25 + Math.floor((k.ppPuerto - 1) / 2) * 0.5 / 12, ms = mdl(sw.modeloId), dxSW = -0.25 + Math.floor((k.swPuerto - 1) / 2) * ((ms.sfp ? 0.4 : 0.5) / 12)
+      const dx = Math.abs(dxPP - dxSW)
+      expect(k.geom).toBeCloseTo(Math.hypot(dx, dy), 6); expect(k.recorrido).toBeCloseTo(dx + dy + 0.1, 6)
+      expect(k.geom).toBeLessThanOrEqual(k.recorrido); expect(k.comercial).toBeGreaterThanOrEqual(k.recorrido + 0.1 - 1e-9); expect(LARGOS_COMERCIALES).toContain(k.comercial)
+    })
+    it('longitud comercial: menor estándar que cubre recorrido + 0,1 m', () => { expect(comercialDe(0.2)).toBe(0.3); expect(comercialDe(0.4)).toBe(0.5); expect(comercialDe(0.45)).toBe(1); expect(comercialDe(0.9)).toBe(1); expect(comercialDe(1.0)).toBe(1.5) })
+    it('el cableado interno no sube al cielo: extremos dentro del rack y enlaces del mismo rack < 1 m', () => {
+      const h = p.racks[0].uTotal * UH + 0.1
+      cords.forEach(k => { [k.a, k.b].forEach(q => { expect(q[1]).toBeGreaterThan(0); expect(q[1]).toBeLessThan(h) }); expect(k.recorrido).toBeLessThan(1) })
+      p.cables.filter(c => { const o = p.dispositivos.find(d => d.id === c.origen)!, d = p.dispositivos.find(x => x.id === c.destino)!; return o.rackId && o.rackId === d.rackId && c.medio !== 'power' }).forEach(c => expect(largoRuta(c.ruta)).toBeLessThan(1))
+    })
+    it('cubicación sin duplicar: patch cords de rack = horizontales + internos; cables de planta no los incluyen; total demo intacto', () => {
+      const b = presupuesto(p), q = (k: string) => b.lineas.find(l => l.key === k)
+      expect((q('pcRack')?.cant ?? 0) + (q('pcRackL')?.cant ?? 0)).toBe(22 + 2)
+      expect(b.total).toBe(7864728)
+    })
+    it('enlace de cobre entre racks distintos es cable de planta (no patch cord)', () => {
+      const q = demoProyecto('ok'), base = presupuesto(q), r = q.dispositivos.find(d => d.id === 'P01-RT01')!
+      const p2 = { ...q, dispositivos: q.dispositivos.map(d => d.id === r.id ? { ...d, rackId: 'RACK-02' } : d) }, b2 = presupuesto(p2), cant = (b: typeof base, k: string) => b.lineas.filter(l => l.key === k).reduce((s, l) => s + l.cant, 0)
+      expect((cant(b2, 'pcRack') + cant(b2, 'pcRackL'))).toBe(cant(base, 'pcRack') + cant(base, 'pcRackL') - 1)
+      const nEnl = (b: typeof base) => +b.lineas.find(l => l.key === 'cab:cat6' && l.desc.includes('base'))!.criterio.match(/de (\d+) enlace/)![1]
+      expect(nEnl(b2)).toBe(nEnl(base) + 1)
+    })
   })
 })

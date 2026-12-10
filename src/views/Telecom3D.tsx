@@ -1,4 +1,5 @@
 /** Equipamiento de telecomunicaciones 3D (etapa 9.2). Componentes visuales puros: reciben el estado ya calculado y no leen ni modifican datos de ingeniería. */
+import { dispPuertos, posPuerto, type Disp } from '../engine/geomPuertos'
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { matTipo, texEtiqueta } from './identidad'
@@ -30,16 +31,13 @@ export function RelojLeds() {
 }
 
 export type EstPuerto = 'libre' | 'activo' | 'poe' | 'corte' | 'inactivo' | 'apagado'
-export interface Disp { x0: number; dx: number }
-/** Disposición de puertos en el frente (dos filas); la misma función ubica puertos, LEDs, resaltado y patch cords. */
-export const dispPuertos = (cat: string, total: number, sfp = 0): Disp => cat === 'router' || cat === 'firewall' ? { x0: -0.25, dx: 0.05 } : { x0: -0.25, dx: (cat === 'switch' && sfp ? 0.4 : 0.5) / Math.max(1, Math.ceil(total / 2)) }
-export const posPuerto = (d: Disp, i: number, hh: number): [number, number] => [d.x0 + Math.floor(i / 2) * d.dx, i % 2 ? -hh * 0.18 : hh * 0.12]
+export { dispPuertos, posPuerto, type Disp }
 const ledDe = (st: EstPuerto, act: boolean) => act ? LED.act : st === 'activo' ? LED.activo : st === 'poe' ? LED.poe : st === 'corte' ? LED.corte : LED.apagado
 
 /** Un puerto RJ45: cavidad, conector insertado si está ocupado (rojo si el enlace está cortado), contactos al acercarse y LED individual. */
 function Puerto({ x, y, st, act, sel, cerca, num, onClick, etq, pasivo }: { pasivo?: boolean; x: number; y: number; st: EstPuerto; act: boolean; sel: boolean; cerca: boolean; num: number; onClick?: (e: any) => void; etq?: React.ReactNode }) {
   const ocupado = st !== 'libre'
-  return <group position={[x, y, 0.226]} onClick={onClick}>
+  return <group position={[x, y, 0.226]} onClick={onClick} userData={{ puerto: true }}>
     {sel && <group position={[0, 0.001, 0.0045]} renderOrder={9}>{[[0, 0.0125, 0.0285, 0.0018], [0, -0.0125, 0.0285, 0.0018], [-0.0133, 0, 0.0018, 0.0232], [0.0133, 0, 0.0018, 0.0232]].map(([bx, by, bw, bh], i) => <mesh key={i} geometry={BOX} material={M.contorno} position={[bx, by, 0]} scale={[bw, bh, 0.0012]} renderOrder={9} raycast={() => null} />)}</group>}
     <mesh geometry={BOX} material={M.cavidad} scale={[0.0155, 0.011, 0.004]} renderOrder={6} />
     {ocupado && <mesh geometry={BOX} material={st === 'corte' ? M.conectorMal : M.conector} position={[0, 0, 0.003]} scale={[0.012, 0.0085, 0.006]} renderOrder={6} />}
@@ -72,7 +70,7 @@ export function Cuerpo(c: CuerpoProps) {
     {/* identificación por tipo: franja frontal superior con etiqueta (tipo + ID), franja inferior y puntas de las orejas; no dependen de estado ni selección */}
     {matTipo(cat) && <>{c.idEq && <mesh position={[0, hh / 2 - 0.0055, 0.2272]} scale={[0.5, 0.0085, 1]} raycast={() => null}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={texEtiqueta(cat, c.idEq)} toneMapped={false} /></mesh>}
       <Cj p={[0, -hh / 2 + 0.0022, 0.2272]} s={[0.5, 0.0028, 0.0012]} m={matTipo(cat)!} nr />
-      {[-1, 1].map(sg => <Cj key={sg} p={[sg * 0.31, 0, 0.1]} s={[0.004, hh * 0.96, 0.4]} m={matTipo(cat)!} nr />)}</>}
+      </>}
     {/* orejas de montaje con tornillos */}
     {[-1, 1].map(s => <group key={s}><Cj p={[s * 0.29, 0, 0.2235]} s={[0.04, hh, 0.006]} m={M.oreja} nr />{detalle && [-1, 1].map(k => <Ci key={k} p={[s * 0.29, k * hh * 0.28, 0.2275]} r={0.0045} h={0.003} m={M.tornillo} rx={Math.PI / 2} />)}</group>)}
     {cat !== 'patch' && cat !== 'organizador' && <><mesh geometry={BOX} material={ledPot} position={[-0.27, hh * 0.3, 0.2275]} scale={[0.008, 0.005, 0.002]} raycast={() => null} /></>}
@@ -123,11 +121,13 @@ export function Gabinete({ uTotal, ocupadas, alerta, resalte, editando = false, 
 }
 
 /** Patch cord: curva suave entre dos puertos del frente; solo entre puertos conectados por un cable real del proyecto. */
-export function PatchCord({ a, b, color, activo }: { a: V3; b: V3; color: string; activo: boolean }) {
+export function PatchCord({ a, b, color, activo, sel, onSel }: { a: V3; b: V3; color: string; activo: boolean; sel?: boolean; onSel?: () => void }) {
   const geo = useMemo(() => { const m = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(a[2], b[2]) + 0.05 + Math.min(0.14, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.5))
-    const cv = new THREE.CatmullRomCurve3([new THREE.Vector3(...a), new THREE.Vector3(a[0], a[1], a[2] + 0.03), m, new THREE.Vector3(b[0], b[1], b[2] + 0.03), new THREE.Vector3(...b)]); return new THREE.TubeGeometry(cv, 28, 0.0026, 6) }, [a[0], a[1], a[2], b[0], b[1], b[2]])
-  const mat = useMemo(() => std(color, 0.6), [color])
-  return <group><mesh geometry={geo} material={activo ? LED.act : mat} raycast={() => null} />{[a, b].map((q, i) => <mesh key={i} geometry={BOX} material={M.conector} position={[q[0], q[1], q[2] + 0.006]} scale={[0.011, 0.008, 0.012]} raycast={() => null} />)}</group>
+    const cv = new THREE.CatmullRomCurve3([new THREE.Vector3(...a), new THREE.Vector3(a[0], a[1], a[2] + 0.03), m, new THREE.Vector3(b[0], b[1], b[2] + 0.03), new THREE.Vector3(...b)]); return { fino: new THREE.TubeGeometry(cv, 28, sel ? 0.0045 : 0.0026, 6), toque: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cv.getPoints(40).slice(14, 27)), 20, 0.0055, 5) } }, [a[0], a[1], a[2], b[0], b[1], b[2], sel])
+  const mat = useMemo(() => std(sel ? '#22D3EE' : color, 0.6), [color, sel])
+  return <group><mesh geometry={geo.fino} material={activo ? LED.act : mat} raycast={() => null} />
+    {onSel && <mesh geometry={geo.toque} onClick={e => { if (e.intersections.some(i => i.eventObject.userData?.puerto && i.distance - e.distance < 0.04)) return; e.stopPropagation(); onSel() }}><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>}
+    {[a, b].map((q, i) => <mesh key={i} geometry={BOX} material={M.conector} position={[q[0], q[1], q[2] + 0.006]} scale={[0.011, 0.008, 0.012]} raycast={() => null} />)}</group>
 }
 
 export type EstDisp = 'ok' | 'apagado' | 'sin_enlace' | 'sin_salida' | string

@@ -97,7 +97,7 @@ export function recorridoFisico(p0: Proyecto, cableId: string): Tramo[] {
     { tipo: 'Toma de red', etiqueta: `TO-${c.origen}`, detalle: 'salida de pared (identificador derivado)' },
     { tipo: 'Enlace permanente', etiqueta: c.id, detalle: `${c.medio} · ${largoPermanente(c).toFixed(1)} m (ruta ${largoRuta(c.ruta).toFixed(1)} + reserva ${c.reservaM}) · límite 90 m` },
     { tipo: 'Patch panel', etiqueta: c.ppId ?? 'sin asignar', detalle: c.ppId ? `puerto ${c.ppPuerto ?? '—'}` : 'sin puerto de patch panel (terminación directa)' },
-    { tipo: 'Patch cord', etiqueta: `PC-${c.id}`, detalle: `${c.patchM} m · canal total ${largoCanal(c).toFixed(1)} m · límite 100 m` },
+    { tipo: 'Patch cord', etiqueta: `PC-${c.id}`, detalle: `${c.patchM} m de patch cords en el canal (convención: usuario + rack) · canal total ${largoCanal(c).toFixed(1)} m · límite 100 m` },
     extremo('Switch', d, c.destino, c.pDestino)]
   const largo = largoRuta(c.ruta) + c.reservaM
   return [extremo('Origen', o, c.origen, c.pOrigen), { tipo: esFibra(c) ? 'Fibra óptica' : c.medio === 'power' ? 'Alimentación eléctrica' : o?.rackId && d?.rackId ? 'Uplink' : 'Cable', etiqueta: c.id, detalle: `${c.medio} · ${largo.toFixed(1)} m${esCobre(c) ? ' (patch cord directo)' : esFibra(c) ? ' (no aplican los límites de cobre 90/100 m)' : ''}` }, extremo('Destino', d, c.destino, c.pDestino)]
