@@ -38,6 +38,9 @@ export interface PlantaPiso { piso: number; muros: Muro[]; aberturas: Abertura[]
 /** Mobiliario REFERENCIAL (decorativo): no es inventario, no entra al presupuesto y no interviene en ningún cálculo técnico. Estado central compartido por 2D y 3D. */
 export type TipoMueble = 'escritorio' | 'escritorioDoble' | 'escritorioEjecutivo' | 'estacionGrupo' | 'divisor' | 'cajonera' | 'archivadorAlto' | 'archivadorBajo' | 'estanteria' | 'biblioteca' | 'mostrador' | 'sofa' | 'sillon' | 'mesaCentro' | 'mesaReuniones' | 'silla' | 'sillaVisita' | 'pizarra' | 'pantalla' | 'mesaTecnica' | 'auxiliar' | 'plantaS' | 'plantaM' | 'plantaL' | 'papelero' | 'mesaDescanso'
 export interface Mueble { id: string; tipo: TipoMueble; piso: number; x: number; z: number; rot: 0 | 90 | 180 | 270; w?: number; ambId?: string; auto?: boolean } // x,z = centro (m); rot: hacia dónde mira el frente (0 = +z); w: largo variable (mesas)
+/** Metadatos editables de precio por ítem (modelo de equipo o material). Nunca se inventan: sin edición el ítem queda «referencial». */
+export interface PrecioEd { proveedor?: string; producto?: string; unit?: number; incluyeIVA?: boolean; fuente?: string; fecha?: string; estado?: 'referencial' | 'verificado' | 'cotizado' }
+export interface Riesgo { id: string; nombre: string; categoria: 'tecnico' | 'economico' | 'plazo' | 'seguridad'; p: number; i: number; prevencion: string; mitigacion: string; responsable: string }
 export interface Proyecto {
   nombre: string; cliente: string; demo: boolean
   racks: Rack[]; dispositivos: Dispositivo[]; cables: Cable[]
@@ -48,6 +51,8 @@ export interface Proyecto {
   pisos?: PisoAltura[] // alturas por piso; si falta: 2,7 m interiores + 0,3 m de losa (paso de 3 m)
   huella?: { w: number; d: number } // lienzo (m), igual para todos los pisos; si falta: 24 × 14 m
   plantas?: PlantaPiso[] // si falta, se usa la planta tipo estimada 24 × 14 m
+  precios?: Record<string, PrecioEd>; descuentoPct?: number // precios editables por ítem y descuento comercial (sobre equipos y materiales)
+  riesgos?: Riesgo[]; planDias?: Record<string, number> // matriz de riesgos y duraciones editadas del plan
   supuestos?: string[]; textoOriginal?: string; perfil?: string
   redes?: Red[]
   wifi?: ParamsWifiEdit // parámetros de propagación editados por el usuario (el resto usa los valores por defecto asumidos)

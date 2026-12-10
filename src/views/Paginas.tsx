@@ -1,11 +1,12 @@
 import { Marca } from './Marca'
-import { useState } from 'react'
+import { colorTipo, ID_TIPO } from './identidad'
+import { Fragment, useState } from 'react'
 import { useStore } from '../store'
 import { nombreDe } from './nombres'
 import { validar, resumen } from '../engine/validate'
 import { presupuesto, metricasRack, cargaUPS, kwhMes, costoEnergiaMes, largoPermanente, largoCanal } from '../engine/calc'
 import { modelo, CATALOGO } from '../engine/catalog'
-import type { Estado } from '../engine/types'
+import type { Estado, PrecioEd } from '../engine/types'
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
 const ETQ: Record<Estado, string> = { cumple: '✓ Cumple', advertencia: '▲ Advertencia', no_cumple: '✕ No cumple', pendiente: '… Pendiente', na: '— N/A' }
 export const Pill = ({ e }: { e: Estado }) => <span className={'pill s-' + e}>{ETQ[e]}</span>
@@ -68,17 +69,38 @@ export function Auditoria() {
     <p className="note">Tipo de criterio: normativo (límites convencionales de cobre 90 m / 100 m), compatibilidad técnica, cliente, configuración, diseño y conectividad. Numerales normativos pendientes de verificar contra la edición vigente.</p>
   </div>
 }
+const CAT_T: Record<string, string> = { equipo: 'Equipos', material: 'Materiales', herramienta: 'Herramientas', mano_obra: 'Mano de obra' }
 export function Presupuesto() {
-  const { p } = useStore(); const b = presupuesto(p)
-  return <div className="pad"><h1>Presupuesto (CLP, neto)</h1>
-    <table><thead><tr><th>Descripción</th><th>Cant.</th><th>Unid.</th><th>P. unit.</th><th>Subtotal</th><th>Origen precio</th></tr></thead><tbody>
-      {b.lineas.map((l, i) => <tr key={i}><td>{l.desc}</td><td>{l.cant}</td><td>{l.unidad}</td><td>{clp(l.unit)}</td><td>{clp(l.sub)}</td><td>{l.origen}</td></tr>)}
-      <tr><td colSpan={4}><b>Subtotal neto</b></td><td colSpan={2}>{clp(b.neto)}</td></tr>
-      <tr><td colSpan={4}>IVA 19 %</td><td colSpan={2}>{clp(b.iva)}</td></tr>
-      <tr><td colSpan={4}><b>Total</b></td><td colSpan={2}><b>{clp(b.total)}</b></td></tr>
-      <tr><td colSpan={4}>Diferencia vs presupuesto cliente ({clp(p.presupuestoClienteCLP)})</td><td colSpan={2}>{clp(b.diferencia)}</td></tr></tbody></table>
+  const { p, editarPrecio, setDescuento } = useStore(); const b = presupuesto(p), [ed, setEd] = useState<string | null>(null), [dr, setDr] = useState<PrecioEd>({}), lin = ed ? b.lineas.find(l => l.key === ed) : undefined
+  const abrir = (k: string, unit: number) => { const x = p.precios?.[k]; setDr({ ...x, unit: x?.unit ?? unit }); setEd(k) }
+  const guardar = () => { if (ed) editarPrecio(ed, { ...dr, unit: dr.unit === undefined || Number.isNaN(dr.unit) ? undefined : dr.unit }); setEd(null) }
+  const sub = (c: string) => b.lineas.filter(l => l.cat === c && l.key !== 'contingencia' && l.key !== 'descuento').reduce((s, l) => s + l.sub, 0)
+  return <div className="pad"><h1>Presupuesto y cubicación (CLP, neto)</h1>
+    <p className="note">Cada línea indica si su cantidad es <b>calculada</b> (geometría del modelo) o <b>estimada</b> (regla o supuesto) y su criterio. Los precios son <b>referenciales</b> hasta que se editen con proveedor, fuente y fecha; no son cotizaciones.</p>
+    <table><thead><tr><th>Descripción</th><th>Cant.</th><th>Unid.</th><th>P. unit. neto</th><th>Subtotal</th><th>Cantidad</th><th>Precio</th><th className="noprint"></th></tr></thead><tbody>
+      {(['equipo', 'material', 'herramienta', 'mano_obra'] as const).map(c => <Fragment key={c}>
+        <tr><td colSpan={8}><b>{CAT_T[c]}</b> · subtotal {clp(sub(c))}</td></tr>
+        {b.lineas.filter(l => l.cat === c && l.key !== 'contingencia' && l.key !== 'descuento').map((l, i) => <tr key={c + i}><td title={l.criterio}>{l.desc}<div className="note" style={{ margin: 0 }}>{l.criterio}</div></td><td>{l.cant}</td><td>{l.unidad}</td><td>{clp(l.unit)}</td><td>{clp(l.sub)}</td><td>{l.tipo}</td><td>{l.estado}{p.precios?.[l.key]?.proveedor ? ` · ${p.precios[l.key].proveedor}` : ''}</td><td className="noprint"><button className="btn" onClick={() => abrir(l.key, l.unit)}>Editar precio</button></td></tr>)}</Fragment>)}
+      {b.descuento > 0 && <tr><td colSpan={4}>Descuento comercial ({p.descuentoPct} % sobre equipos y materiales)</td><td colSpan={4}>−{clp(b.descuento)}</td></tr>}
+      <tr><td colSpan={4}>Contingencia (5 % de equipos + materiales + herramientas + mano de obra − descuento)</td><td colSpan={4}>{clp(b.contingencia)}</td></tr>
+      <tr><td colSpan={4}><b>Subtotal neto</b></td><td colSpan={4}>{clp(b.neto)}</td></tr>
+      <tr><td colSpan={4}>IVA 19 % (sobre el neto, redondeado al peso)</td><td colSpan={4}>{clp(b.iva)}</td></tr>
+      <tr><td colSpan={4}><b>Total</b></td><td colSpan={4}><b>{clp(b.total)}</b></td></tr>
+      <tr><td colSpan={4}>Diferencia vs presupuesto cliente ({clp(p.presupuestoClienteCLP)})</td><td colSpan={4}>{clp(b.diferencia)}</td></tr></tbody></table>
+    <p className="noprint">Descuento comercial (%): <input type="number" min={0} max={100} data-testid="descuento" value={p.descuentoPct ?? 0} onChange={ev => setDescuento(+ev.target.value)} style={{ width: 60 }} /></p>
+    {ed && <div className="noprint" role="dialog" aria-modal="true" aria-label="Editar precio" data-testid="editor-precio" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={ev => { if (ev.target === ev.currentTarget) setEd(null) }}>
+      <div style={{ background: 'var(--panel, #1c2230)', color: 'inherit', border: '1px solid #2563EB', borderRadius: 10, padding: 16, width: 460, maxWidth: '92vw', maxHeight: '90vh', overflow: 'auto' }}><b>Editar precio: {lin?.desc ?? ed}</b>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 6, margin: '10px 0', alignItems: 'center' }}>
+          <span>Proveedor</span><input aria-label="Proveedor" value={dr.proveedor ?? ''} onChange={ev => setDr({ ...dr, proveedor: ev.target.value })} />
+          <span>Modelo o producto</span><input aria-label="Producto" value={dr.producto ?? ''} onChange={ev => setDr({ ...dr, producto: ev.target.value })} />
+          <span>Precio unitario (CLP)</span><input aria-label="Precio unitario" type="number" min={0} value={dr.unit ?? ''} onChange={ev => setDr({ ...dr, unit: ev.target.value === '' ? undefined : +ev.target.value })} />
+          <span>Tipo de precio</span><select aria-label="Tipo de precio" value={dr.incluyeIVA ? 'iva' : 'neto'} onChange={ev => setDr({ ...dr, incluyeIVA: ev.target.value === 'iva' })}><option value="neto">Neto (sin IVA)</option><option value="iva">IVA incluido</option></select>
+          <span>Fuente o URL</span><input aria-label="Fuente" value={dr.fuente ?? ''} onChange={ev => setDr({ ...dr, fuente: ev.target.value })} />
+          <span>Fecha de consulta</span><input aria-label="Fecha de consulta" type="date" value={dr.fecha ?? ''} onChange={ev => setDr({ ...dr, fecha: ev.target.value })} />
+          <span>Estado</span><select aria-label="Estado del precio" value={dr.estado ?? 'referencial'} onChange={ev => setDr({ ...dr, estado: ev.target.value as 'referencial' | 'verificado' | 'cotizado' })}><option value="referencial">referencial</option><option value="verificado">verificado</option><option value="cotizado">cotizado</option></select></div>
+        <button className="btn p" onClick={guardar}>Guardar</button> <button className="btn" onClick={() => setEd(null)}>Cancelar</button> <button className="btn" onClick={() => { editarPrecio(ed, null); setEd(null) }}>Restablecer precio referencial</button></div></div>}
     <h3>Energía</h3><p>Carga {cargaUPS(p).w.toFixed(0)} W → {kwhMes(cargaUPS(p).w).toFixed(0)} kWh/mes → {clp(costoEnergiaMes(p))}/mes a {p.tarifaCLPkWh} CLP/kWh. Fórmula: kWh = W×24 h×30/1000. PoE entregado se cuenta una sola vez.</p>
-    <p className="note">Precios ESTIMADOS/referenciales, no son cotizaciones. Mano de obra y contingencia son supuestos editables.</p>
+    <p className="note">Precios ESTIMADOS/referenciales, no son cotizaciones. La mano de obra se calcula por actividad (HH × tarifa referencial) y la contingencia es un supuesto editable; ninguna de las dos depende del precio de los equipos.</p>
     <button className="btn p noprint" onClick={() => window.print()}>Imprimir / guardar PDF</button></div>
 }
 export function Inventario() {
@@ -87,7 +109,7 @@ export function Inventario() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows], { type: 'text/csv' })); a.download = 'inventario.csv'; a.click() }
   return <div className="pad"><h1>Inventario y etiquetado</h1><button className="btn" onClick={csv}>Exportar CSV</button>
     <table><thead><tr><th>ID</th><th>Modelo</th><th>Piso</th><th>Cable</th><th>Permanente</th><th>Canal</th></tr></thead><tbody>
-      {p.dispositivos.map(d => { const c = p.cables.find(c => c.origen === d.id); return <tr key={d.id + d.etiqueta}><td>{d.id}</td><td>{d.modeloId ? modelo(d.modeloId).modelo : 'Equipo final'}</td><td>{d.piso}</td>
+      {p.dispositivos.map(d => { const c = p.cables.find(c => c.origen === d.id); const ct = d.modeloId ? colorTipo(modelo(d.modeloId).categoria) : undefined; return <tr key={d.id + d.etiqueta}><td>{ct && <span title={ID_TIPO[modelo(d.modeloId).categoria].nombre} style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: ct, marginRight: 6, border: '1px solid #0002' }} />}{d.id}</td><td>{d.modeloId ? modelo(d.modeloId).modelo : 'Equipo final'}</td><td>{d.piso}</td>
         <td>{c?.id ?? '—'}</td><td>{c ? largoPermanente(c).toFixed(1) + ' m' : ''}</td><td>{c ? largoCanal(c).toFixed(1) + ' m' : ''}</td></tr> })}</tbody></table>
     <h3>Catálogo referencial</h3><table><tbody>{CATALOGO.filter(m => m.categoria === 'switch').map(m => <tr key={m.id}><td>{m.fabricante} {m.modelo}</td><td>{m.puertos}p · PoE {m.poeBudgetW} W</td><td>{clp(m.precioCLPNeto)} ({m.precioOrigen})</td></tr>)}</tbody></table></div>
 }

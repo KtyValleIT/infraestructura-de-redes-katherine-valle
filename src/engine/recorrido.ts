@@ -9,6 +9,7 @@ export function fijarVias(p: Proyecto, cableId: string, via: [number, number][])
   const c = p.cables.find(x => x.id === cableId); if (!c) return { p, error: 'El cable no existe.' }
   const a = p.dispositivos.find(d => d.id === c.origen), b = p.dispositivos.find(d => d.id === c.destino)
   if (!a || !b) return { p, error: 'El cable tiene un extremo inexistente: no se puede calcular el recorrido.' }
+  if (via.length && a.rackId && a.rackId === b.rackId) return { p, error: 'Es una conexión interna del rack: recorre solo las unidades U; no admite puntos intermedios.' }
   if (via.length > MAX_VIAS) return { p, error: `Máximo ${MAX_VIAS} puntos intermedios por cable.` }
   const { w, d } = huellaDe(p), v: [number, number][] = []
   for (const [x, z] of via) {

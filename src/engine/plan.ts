@@ -1,7 +1,10 @@
 import type { Proyecto } from './types'
+export const METODOLOGIA = 'Cascada con hitos de aprobación (diseño y entrega): cada fase depende de que la anterior termine, porque la obra civil, el tendido y la terminación no pueden invertirse sin retrabajo.'
+export const JUSTIFICACION = 'Secuencia: levantamiento → diseño → compra y sala de telecom en paralelo → canalizaciones → tendido → racks, terminaciones y etiquetado → equipos activos → pruebas → documentación. Primero se canaliza porque el cable necesita su ruta; se etiqueta antes de las pruebas para que cada resultado quede asociado a un ID.'
 export interface Tarea { id: string; nombre: string; dias: number; deps: string[]; responsable: string; hito?: boolean; riesgo: string }
 /** Duraciones por reglas (SUPUESTOS editables): 10 cables/día por cuadrilla de 2 para tendido y terminación. */
-export function planBase(p: Proyecto): Tarea[] {
+export function planBase(p: Proyecto): Tarea[] { return planBase0(p).map(t => (p.planDias?.[t.id] !== undefined && !t.hito ? { ...t, dias: Math.max(1, p.planDias[t.id]) } : t)) }
+function planBase0(p: Proyecto): Tarea[] {
   const cables = p.cables.length, tend = Math.max(1, Math.ceil(cables / 10)), term = Math.max(1, Math.ceil(cables / 16))
   return [
     { id: 'T1', nombre: 'Levantamiento en sitio', dias: 2, deps: [], responsable: 'Ingeniero de proyecto', riesgo: 'Planos desactualizados' },
@@ -12,7 +15,8 @@ export function planBase(p: Proyecto): Tarea[] {
     { id: 'T5', nombre: 'Canalizaciones y bandejas', dias: 4, deps: ['T4'], responsable: 'Cuadrilla de instalación', riesgo: 'Interferencias con instalaciones existentes' },
     { id: 'T6', nombre: `Tendido de cableado (${cables} enlaces)`, dias: tend, deps: ['T5', 'T3'], responsable: 'Cuadrilla de instalación', riesgo: 'Distancias reales distintas a las modeladas' },
     { id: 'T7', nombre: 'Instalación de racks, patch panels y terminaciones', dias: term, deps: ['T6'], responsable: 'Cuadrilla de instalación', riesgo: '' },
-    { id: 'T8', nombre: 'Instalación y configuración de equipos activos', dias: 3, deps: ['T7'], responsable: 'Ingeniero de redes', riesgo: 'Configuración de referencia a revisar' },
+    { id: 'T7b', nombre: 'Etiquetado de cables, tomas y puertos', dias: 1, deps: ['T7'], responsable: 'Cuadrilla de instalación', riesgo: 'Etiquetas que no coinciden con el inventario' },
+    { id: 'T8', nombre: 'Instalación y configuración de equipos activos', dias: 3, deps: ['T7b'], responsable: 'Ingeniero de redes', riesgo: 'Configuración de referencia a revisar' },
     { id: 'T9', nombre: 'Pruebas y certificación de cableado', dias: Math.max(1, Math.ceil(cables / 30)), deps: ['T8'], responsable: 'Técnico certificador', riesgo: 'Requiere instrumento de certificación y profesional habilitado' },
     { id: 'T10', nombre: 'Documentación y entrega', dias: 2, deps: ['T9'], responsable: 'Ingeniero de proyecto', riesgo: '' },
     { id: 'H2', nombre: 'Hito: entrega al cliente', dias: 0, deps: ['T10'], responsable: 'Cliente', hito: true, riesgo: '' },

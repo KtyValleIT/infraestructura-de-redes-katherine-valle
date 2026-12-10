@@ -1,6 +1,7 @@
 /** Equipamiento de telecomunicaciones 3D (etapa 9.2). Componentes visuales puros: reciben el estado ya calculado y no leen ni modifican datos de ingeniería. */
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
+import { matTipo, texEtiqueta } from './identidad'
 import * as THREE from 'three'
 import { BOX, CIL, ESF, std } from './Arquitectura3D'
 
@@ -36,14 +37,14 @@ export const posPuerto = (d: Disp, i: number, hh: number): [number, number] => [
 const ledDe = (st: EstPuerto, act: boolean) => act ? LED.act : st === 'activo' ? LED.activo : st === 'poe' ? LED.poe : st === 'corte' ? LED.corte : LED.apagado
 
 /** Un puerto RJ45: cavidad, conector insertado si está ocupado (rojo si el enlace está cortado), contactos al acercarse y LED individual. */
-function Puerto({ x, y, st, act, sel, cerca, num, onClick, etq }: { x: number; y: number; st: EstPuerto; act: boolean; sel: boolean; cerca: boolean; num: number; onClick?: (e: any) => void; etq?: React.ReactNode }) {
+function Puerto({ x, y, st, act, sel, cerca, num, onClick, etq, pasivo }: { pasivo?: boolean; x: number; y: number; st: EstPuerto; act: boolean; sel: boolean; cerca: boolean; num: number; onClick?: (e: any) => void; etq?: React.ReactNode }) {
   const ocupado = st !== 'libre'
   return <group position={[x, y, 0.226]} onClick={onClick}>
     {sel && <group position={[0, 0.001, 0.0045]} renderOrder={9}>{[[0, 0.0125, 0.0285, 0.0018], [0, -0.0125, 0.0285, 0.0018], [-0.0133, 0, 0.0018, 0.0232], [0.0133, 0, 0.0018, 0.0232]].map(([bx, by, bw, bh], i) => <mesh key={i} geometry={BOX} material={M.contorno} position={[bx, by, 0]} scale={[bw, bh, 0.0012]} renderOrder={9} raycast={() => null} />)}</group>}
     <mesh geometry={BOX} material={M.cavidad} scale={[0.0155, 0.011, 0.004]} renderOrder={6} />
     {ocupado && <mesh geometry={BOX} material={st === 'corte' ? M.conectorMal : M.conector} position={[0, 0, 0.003]} scale={[0.012, 0.0085, 0.006]} renderOrder={6} />}
     {cerca && !ocupado && <mesh geometry={BOX} material={M.contacto} position={[0, -0.002, 0.0012]} scale={[0.009, 0.0012, 0.001]} />}
-    <mesh geometry={BOX} material={ledDe(st, act)} position={[0.0042, 0.0072, 0.0012]} scale={[0.0035, 0.0018, 0.0015]} renderOrder={6} />
+    {!pasivo && <mesh geometry={BOX} material={ledDe(st, act)} position={[0.0042, 0.0072, 0.0012]} scale={[0.0035, 0.0018, 0.0015]} renderOrder={6} />}
     {etq}
   </group>
 }
@@ -51,7 +52,7 @@ function Puerto({ x, y, st, act, sel, cerca, num, onClick, etq }: { x: number; y
 const Sfp = ({ x, y }: { x: number; y: number }) => <group position={[x, y, 0.226]}><mesh geometry={BOX} material={M.oreja} scale={[0.026, 0.0115, 0.005]} /><mesh geometry={BOX} material={M.cavidad} position={[0, 0, 0.002]} scale={[0.02, 0.006, 0.003]} /></group>
 
 export interface CuerpoProps {
-  cat: string; hh: number; puertos: number; sfp?: number; resalte: boolean; alerta: string | null; encendido: boolean; estado: string; detalle: boolean; cerca: boolean
+  cat: string; idEq?: string; hh: number; puertos: number; sfp?: number; resalte: boolean; alerta: string | null; encendido: boolean; estado: string; detalle: boolean; cerca: boolean
   ests: EstPuerto[]; act: boolean[]; portSel: number; onPuerto: (n: number) => void; etiquetaPuerto?: (i: number) => React.ReactNode; onCuerpo: (e: any) => void; onPress?: (e: any) => void; onOver: (e: any) => void; onOut: () => void
 }
 /** Cuerpo 3D de un equipo de rack según su categoría. Mide 0,6 × alto × 0,45 m como el modelo anterior (frente en z = +0,226). */
@@ -68,6 +69,10 @@ export function Cuerpo(c: CuerpoProps) {
     <mesh geometry={BOX} material={frente} position={[0, 0, 0.2255]} scale={[0.56, hh - 0.002, 0.002]} raycast={() => null} />
     {/* bordes: filo claro arriba y sombra abajo separan visualmente cada equipo del siguiente sin cambiar sus dimensiones */}
     <Cj p={[0, hh / 2 - 0.0012, 0.2268]} s={[0.56, 0.0022, 0.0016]} m={M.bordeSup} nr /><Cj p={[0, -hh / 2 + 0.0012, 0.2268]} s={[0.56, 0.0022, 0.0016]} m={M.bordeInf} nr />
+    {/* identificación por tipo: franja frontal superior con etiqueta (tipo + ID), franja inferior y puntas de las orejas; no dependen de estado ni selección */}
+    {matTipo(cat) && <>{c.idEq && <mesh position={[0, hh / 2 - 0.0055, 0.2272]} scale={[0.5, 0.0085, 1]} raycast={() => null}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={texEtiqueta(cat, c.idEq)} toneMapped={false} /></mesh>}
+      <Cj p={[0, -hh / 2 + 0.0022, 0.2272]} s={[0.5, 0.0028, 0.0012]} m={matTipo(cat)!} nr />
+      {[-1, 1].map(sg => <Cj key={sg} p={[sg * 0.31, 0, 0.1]} s={[0.004, hh * 0.96, 0.4]} m={matTipo(cat)!} nr />)}</>}
     {/* orejas de montaje con tornillos */}
     {[-1, 1].map(s => <group key={s}><Cj p={[s * 0.29, 0, 0.2235]} s={[0.04, hh, 0.006]} m={M.oreja} nr />{detalle && [-1, 1].map(k => <Ci key={k} p={[s * 0.29, k * hh * 0.28, 0.2275]} r={0.0045} h={0.003} m={M.tornillo} rx={Math.PI / 2} />)}</group>)}
     {cat !== 'patch' && cat !== 'organizador' && <><mesh geometry={BOX} material={ledPot} position={[-0.27, hh * 0.3, 0.2275]} scale={[0.008, 0.005, 0.002]} raycast={() => null} /></>}
@@ -75,7 +80,7 @@ export function Cuerpo(c: CuerpoProps) {
     {(cat === 'switch' || cat === 'router' || cat === 'firewall') && detalle && Array.from({ length: cat === 'switch' ? 0 : 6 }, (_, i) => <Cj key={i} p={[0.12 + i * 0.026, 0, 0.2268]} s={[0.012, hh * 0.6, 0.0015]} m={M.rejilla} nr />)}
     {cat === 'switch' && <Cj p={[-0.0, hh * 0.42, 0.2268]} s={[0.5, 0.002, 0.0015]} m={M.rejilla} nr />}
     {/* puertos RJ45 / SFP */}
-    {verPuertos && Array.from({ length: c.puertos }, (_, i) => { const [x, y] = posPuerto(dp, i, hh); return <Puerto key={i} x={x} y={y} st={c.ests[i] ?? 'libre'} act={!!c.act[i]} sel={c.portSel === i + 1} cerca={c.cerca} num={i + 1} onClick={e => { e.stopPropagation(); c.onPuerto(i + 1) }} etq={c.etiquetaPuerto?.(i)} /> })}
+    {verPuertos && Array.from({ length: c.puertos }, (_, i) => { const [x, y] = posPuerto(dp, i, hh); return <Puerto key={i} pasivo={cat === 'patch'} x={x} y={y} st={c.ests[i] ?? 'libre'} act={!!c.act[i]} sel={c.portSel === i + 1} cerca={c.cerca} num={i + 1} onClick={e => { e.stopPropagation(); c.onPuerto(i + 1) }} etq={c.etiquetaPuerto?.(i)} /> })}
     {detalle && cat === 'switch' && (c.sfp ?? 0) > 0 && Array.from({ length: c.sfp! }, (_, i) => <Sfp key={i} x={0.19 + Math.floor(i / 2) * 0.03} y={i % 2 ? -hh * 0.18 : hh * 0.12} />)}
     {cat === 'patch' && <Cj p={[0, hh * 0.44, 0.2268]} s={[0.5, 0.003, 0.0015]} m={M.etiqueta} nr />}
     {/* UPS */}

@@ -10,7 +10,7 @@ import { modelo } from '../engine/catalog'
 import { poeDemandaSwitch } from '../engine/calc'
 import { ledsSwitch } from '../engine/simulacion'
 import { useSim } from './useSim'
-import { yPiso, focoPara, inspeccionaRack, idPuerto } from './foco'
+import { yPiso, focoPara, inspeccionaRack, idPuerto, distanciaEncuadre, type Foco } from './foco'
 import { validarColocacion } from '../engine/rack'
 import type { Cable, Dispositivo, PlantaPiso, Proyecto } from '../engine/types'
 import { pisoDeAltura } from '../engine/vistaPiso'
@@ -68,7 +68,10 @@ function Rig() {
     const inset = ctl && H > 200 ? Math.max(0, Math.min(H * 0.45, ctl.getBoundingClientRect().bottom - cv.getBoundingClientRect().top + 6)) : 0, kv = `${W}x${H}:${Math.round(inset)}`
     if (kv !== vo.current && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) { vo.current = kv; const pc = camera as THREE.PerspectiveCamera; if (inset > 1) pc.setViewOffset(W, H, 0, -inset / 2, W, H); else pc.clearViewOffset(); pc.updateProjectionMatrix() }
     c.current.enabled = !useStore.getState().arrastre && !useStore.getState().rackDrag && !useStore.getState().rutaDrag
-    const n = foco ?? nivelCam(nivel)
+    let n: Foco = (foco ?? nivelCam(nivel)) as Foco
+    if (n.caja && n.dir) { // distancia según el tamaño real del objeto, el FOV y el área visible (descontando la barra de herramientas)
+      const pc = camera as THREE.PerspectiveCamera, dd = distanciaEncuadre(n.caja, pc.fov, W / Math.max(1, H), (H - inset) / Math.max(1, H)), m = Math.hypot(...n.dir), t0 = n.tgt
+      n = { tgt: t0, pos: [t0[0] + n.dir[0] / m * dd, Math.max(0.12, t0[1] + n.dir[1] / m * dd), t0[2] + n.dir[2] / m * dd] } }
     if (primera.current) { primera.current = false; const g = camRec.restaurar; if (g && !useStore.getState().rec.on) { camRec.restaurar = null; camera.position.copy(V3(g.pos)); c.current.target.copy(V3(g.tgt)); c.current.update(); t.current = 99; return } camera.position.copy(V3(n.pos)); c.current.target.copy(V3(n.tgt)); c.current.update(); return } // al salir del recorrido vuelve la cámara orbital guardada
     if (t.current > 1.8) return
     t.current += dt
@@ -247,7 +250,7 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
 }
 function Equipo({ d, p, sel, mapa, act }: { d: Proyecto['dispositivos'][0]; p: Proyecto; sel: boolean; mapa: Map<string, Cable>; act: Act }) {
   const m = modelo(d.modeloId), { select, fallas } = useStore(), sim = useSim()
-  const hovered = useStore(s => s.hover === d.id)
+  const hovered = useStore(s => s.hover === d.id), etiquetasOn = useStore(s => s.capas.etiquetas)
   const portSel = useStore(s => { const q = idPuerto(s.puertoRes ?? '') ?? idPuerto(s.sel ?? ''); return q && q.dev === d.id ? q.n : 0 }), cerca = useStore(s => s.nivel >= 5) // puerto seleccionado y vista de puertos (numeración)
   const detalle = useStore(s => s.nivel >= 4 || !!s.foco || s.sel === d.id || !!s.sel?.startsWith(d.id + '-p') || !!s.puertoRes?.startsWith(d.id + '-p')) // puertos y LED solo cuando se ven (ahorra cientos de llamadas de dibujo)
   const encendido = sim.infraUp[d.id] ?? !fallas.off.includes(d.id), al = useAlertas()[d.id]; const hh = m.u * UH - 0.004
@@ -280,10 +283,10 @@ function Equipo({ d, p, sel, mapa, act }: { d: Proyecto['dispositivos'][0]; p: P
   const actv = detalle && np ? Array.from({ length: np }, (_, i) => act.puertos.has(`${d.id}:${i + 1}`)) : []
   const etq = (i: number) => (cerca || portSel > 0) ? <HtmlEstable position={[0, i % 2 ? -0.013 : 0.015, 0.004]} center distanceFactor={0.7} zIndexRange={[2, 0]}><div style={{ fontSize: 8, fontWeight: portSel === i + 1 ? 800 : 500, color: portSel === i + 1 ? '#fff' : '#292D32', background: portSel === i + 1 ? '#2563EB' : '#FFFFFFcc', padding: '0 2px', borderRadius: 2, pointerEvents: 'none', whiteSpace: 'nowrap' }}>{i + 1}</div></HtmlEstable> : null
   return <group position={[0, y, 0.1]}>
-    <Cuerpo cat={m.categoria} hh={hh} puertos={np} sfp={m.sfp} resalte={sel || hovered} alerta={al ? AL[al.e] : null} encendido={encendido} estado={sim.estado[d.id] ?? 'ok'} detalle={detalle} cerca={cerca} ests={ests} act={actv} portSel={portSel} etiquetaPuerto={etq}
+    <Cuerpo cat={m.categoria} idEq={d.id} hh={hh} puertos={np} sfp={m.sfp} resalte={sel || hovered} alerta={al ? AL[al.e] : null} encendido={encendido} estado={sim.estado[d.id] ?? 'ok'} detalle={detalle} cerca={cerca} ests={ests} act={actv} portSel={portSel} etiquetaPuerto={etq}
       onPuerto={n => select(`${d.id}-p${n}`)} onCuerpo={e => { e.stopPropagation(); select(d.id) }} onPress={iniciar} onOver={e => { e.stopPropagation(); useStore.getState().setHover(d.id); document.body.style.cursor = 'pointer' }} onOut={() => { useStore.getState().setHover(null); document.body.style.cursor = '' }} />
     <group position={[0, hh * 0.9 + 0.02, 0.3]}><Badge a={al} /></group>
-    <HtmlEstable position={[0.36, 0, 0.25]} distanceFactor={0.9} zIndexRange={[2, 0]}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FFFFFFcc', padding: '0 3px' }}>{d.id}</div></HtmlEstable>
+    {(hovered || etiquetasOn) && <HtmlEstable position={[0.36, 0, 0.25]} distanceFactor={0.9} zIndexRange={[2, 0]}><div style={{ fontSize: 9, whiteSpace: 'nowrap', background: '#FFFFFFcc', padding: '0 3px' }}>{d.id}</div></HtmlEstable>}
   </group>
 }
 /** Crea el renderer con antialias y, si el navegador no logra el contexto WebGL, reintenta con opciones más livianas (sin antialias, bajo consumo). */

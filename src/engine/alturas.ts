@@ -11,6 +11,8 @@ export const altoInterior = (p: Proyecto, n: number) => reg(p, n)?.alto ?? ALTO_
 export const losaDe = (p: Proyecto, n: number) => reg(p, n)?.losa ?? LOSA_DEF
 /** Cota (m) del suelo del piso n: suma de alturas interiores y losas de los pisos inferiores. */
 export const cotaPiso = (p: Proyecto, n: number) => { let y = 0; for (let k = 1; k < n; k++) y += altoInterior(p, k) + losaDe(p, k); return Math.round(y * 1e6) / 1e6 }
+/** Cota (m) de la unidad U de un equipo en rack (U1 = base del rack + 0,2 m; cada U = 44,45 mm). Fuente única de las alturas dentro del rack. */
+export const yDeU = (p: Proyecto, d: { piso: number; uPos?: number }) => cotaPiso(p, d.piso) + 0.2 + (d.uPos ?? 1) * UH
 /** Altura efectiva de un muro: la propia (p. ej. media altura) o la del piso; nunca mayor que la altura interior. */
 export const altoMuro = (p: Proyecto, piso: number, m: Muro) => Math.min(m.alto ?? altoInterior(p, piso), altoInterior(p, piso))
 export const esMediaAltura = (p: Proyecto, piso: number, m: Muro) => altoMuro(p, piso, m) < altoInterior(p, piso) - 1e-6

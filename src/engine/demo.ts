@@ -1,11 +1,14 @@
 import { conEnlacesInfra } from './enlaces'
-import { altoInterior, cotaPiso } from './alturas'
+import { altoInterior, cotaPiso, yDeU } from './alturas'
 import type { Cable, Dispositivo, Proyecto } from './types'
 
 export type Escenario = 'ok' | 'fallas'
 /** Ruta física: sube a bandeja (cielo del piso), recorre en X y Z, baja. Incluye tramo vertical entre pisos. Con el proyecto se usan las alturas reales de cada piso; sin él, las predeterminadas. */
 export function ruta(a: Dispositivo, b: Dispositivo, p?: Proyecto, via: [number, number][] = []): [number, number, number][] {
-  const q = p ?? ({} as Proyecto), ya = cotaPiso(q, a.piso), yb = cotaPiso(q, b.piso), ta = altoInterior(q, a.piso), tb = altoInterior(q, b.piso), top = ya + ta
+  const q = p ?? ({} as Proyecto)
+  // Dos equipos del MISMO rack: el enlace es interno (conexión de rack): recorre solo la diferencia de U reales, sin subir a la bandeja del edificio.
+  if (a.rackId && a.rackId === b.rackId && a.piso === b.piso) return [[a.x, yDeU(q, a), a.z], [b.x, yDeU(q, b), b.z]]
+  const ya = cotaPiso(q, a.piso), yb = cotaPiso(q, b.piso), ta = altoInterior(q, a.piso), tb = altoInterior(q, b.piso), top = ya + ta
   const r: [number, number, number][] = [[a.x, ya + 0.75, a.z], [a.x, top, a.z]]; let cz = a.z
   for (const [x, z] of [...via, [b.x, b.z]]) { r.push([x, top, cz], [x, top, z]); cz = z } // siempre ortogonal: primero X (a la altura de bandeja), luego Z
   r.push([b.x, yb + tb, b.z], [b.x, yb + 1.0, b.z])

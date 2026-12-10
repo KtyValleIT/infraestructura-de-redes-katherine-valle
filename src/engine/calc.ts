@@ -1,6 +1,7 @@
 import { redesDe, hostsUsables, prefijoValido } from './direccionamiento'
 import type { Cable, Dispositivo, Proyecto, Rack } from './types'
-import { modelo, COSTO_CABLE_M } from './catalog'
+import { modelo } from './catalog'
+import { cubicar, IVA, CONTINGENCIA, type CatItem } from './cubicacion'
 
 export const LIM_PERMANENTE_M = 90
 export const LIM_CANAL_M = 100
@@ -64,34 +65,27 @@ export function cargaUPS(p: Proyecto, fp = 0.9) {
   const w = p.racks.reduce((s, r) => s + metricasRack(p, r).consumoW, 0)
   return { w, va: w / fp, fp }
 }
-/** Autonomía estimada (min): energía nominal de UPS + módulos de baterías, 80 % utilizable (supuesto), a la carga actual. */
+export const DOD_UPS = 0.8, EFIC_UPS = 0.9
+/** Autonomía estimada (min) = Wh nominales (UPS + módulos de batería) × 80 % utilizable × 90 % de eficiencia del inversor × 60 / carga W. Ambos factores son SUPUESTOS; no reemplaza la curva del fabricante. */
 export function autonomiaUPS(p: Proyecto) {
   const wh = p.dispositivos.filter(d => d.modeloId && d.rackId).reduce((s, d) => s + (modelo(d.modeloId).bateriaWh ?? 0), 0)
   const w = cargaUPS(p).w
-  return w > 0 ? (wh * 0.8 * 60) / w : 0
+  return w > 0 ? (wh * DOD_UPS * EFIC_UPS * 60) / w : 0
 }
 export const kwhMes = (w: number, horas = 24) => (w * horas * 30) / 1000
 export const costoEnergiaMes = (p: Proyecto) => kwhMes(cargaUPS(p).w) * p.tarifaCLPkWh
 
 export function presupuesto(p: Proyecto, desperdicio = 0.1) {
-  const lineas: { desc: string; cant: number; unidad: string; unit: number; sub: number; origen: string }[] = []
-  const cuenta: Record<string, number> = {}
-  p.dispositivos.filter(d => d.modeloId).forEach(d => (cuenta[d.modeloId] = (cuenta[d.modeloId] ?? 0) + 1))
-  for (const [id, n] of Object.entries(cuenta)) {
-    const m = modelo(id)
-    lineas.push({ desc: `${m.fabricante} ${m.modelo}`, cant: n, unidad: 'un', unit: m.precioCLPNeto, sub: n * m.precioCLPNeto, origen: m.precioOrigen })
-  }
-  const porMedio: Record<string, number> = {}
-  p.cables.forEach(c => (porMedio[c.medio] = (porMedio[c.medio] ?? 0) + metrajeCompra(c, desperdicio)))
-  for (const [mid, m] of Object.entries(porMedio))
-    lineas.push({ desc: `Cable ${mid} (incl. ${desperdicio * 100}% desperdicio)`, cant: Math.ceil(m), unidad: 'm', unit: COSTO_CABLE_M[mid], sub: Math.ceil(m) * COSTO_CABLE_M[mid], origen: 'estimado' })
-  const equipos = lineas.reduce((s, l) => s + l.sub, 0)
-  const manoObra = Math.round(equipos * 0.25), contingencia = Math.round((equipos + manoObra) * 0.05)
-  lineas.push({ desc: 'Mano de obra e instalación (25 % equipos, supuesto)', cant: 1, unidad: 'gl', unit: manoObra, sub: manoObra, origen: 'estimado' })
-  lineas.push({ desc: 'Contingencia (5 %, supuesto)', cant: 1, unidad: 'gl', unit: contingencia, sub: contingencia, origen: 'estimado' })
-  const neto = equipos + manoObra + contingencia
-  const iva = Math.round(neto * 0.19)
-  return { lineas, neto, iva, total: neto + iva, diferencia: p.presupuestoClienteCLP - (neto + iva) }
+  const items = cubicar(p, desperdicio)
+  const lineas = items.map(l => ({ desc: l.desc, cant: l.cant, unidad: l.unidad, unit: l.unit, sub: l.sub, origen: l.origen, cat: l.cat, key: l.key, tipo: l.tipo, criterio: l.criterio, estado: l.estado }))
+  const suma = (c: CatItem) => items.filter(l => l.cat === c).reduce((s, l) => s + l.sub, 0)
+  const equipos = suma('equipo'), materiales = suma('material'), herramientas = suma('herramienta'), manoObra = suma('mano_obra')
+  const descuento = Math.round((equipos + materiales) * Math.min(100, Math.max(0, p.descuentoPct ?? 0)) / 100)
+  const base = equipos + materiales + herramientas + manoObra - descuento, contingencia = Math.round(base * CONTINGENCIA)
+  if (descuento) lineas.push({ desc: `Descuento comercial (${p.descuentoPct} % sobre equipos y materiales)`, cant: 1, unidad: 'gl', unit: -descuento, sub: -descuento, origen: 'usuario', cat: 'material', key: 'descuento', tipo: 'calculado', criterio: '(equipos + materiales) × % de descuento ingresado.', estado: 'referencial' })
+  lineas.push({ desc: 'Contingencia (5 %, supuesto)', cant: 1, unidad: 'gl', unit: contingencia, sub: contingencia, origen: 'estimado', cat: 'material', key: 'contingencia', tipo: 'estimado', criterio: '5 % de (equipos + materiales + herramientas + mano de obra − descuento).', estado: 'referencial' })
+  const neto = base + contingencia, iva = Math.round(neto * IVA)
+  return { lineas, equipos, materiales, herramientas, manoObra, descuento, contingencia, neto, iva, total: neto + iva, diferencia: p.presupuestoClienteCLP - (neto + iva) }
 }
 export type { Dispositivo }
 

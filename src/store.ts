@@ -58,6 +58,7 @@ interface S {
   colocar: (piso: number, x: number, z: number) => void; moverFinal: (id: string, x: number, z: number) => void; quitar: (id: string) => void
   quitarCable: (id: string) => void; editarCable: (id: string, c: { medio?: Proyecto['cables'][0]['medio']; reservaM?: number; patchM?: number }) => void; editarPoe: (id: string, w: number) => void
   asignarPuerto: (cableId: string, n: number) => void
+  editarPrecio: (key: string, c: Partial<import('./engine/types').PrecioEd> | null) => void; setDescuento: (pct: number) => void; setRiesgos: (r: import('./engine/types').Riesgo[]) => void; setPlanDias: (id: string, d: number | null) => void
   editarDireccion: (id: string, c: { ip?: string; prefijo?: number; gateway?: string; vlan?: number }) => void; editarRed: (vlan: number, c: { prefijo?: number; gateway?: string }) => void
   ver3d: number[]; setVer3d: (n: number[]) => void
   capturas: string[]; capturar: () => boolean; borrarCaptura: (i: number) => void
@@ -122,6 +123,10 @@ export const useStore = create<S>((set, get) => ({
     const c = s.p.cables.find(x => x.id === s.sel), d = s.p.dispositivos.find(x => x.id === s.sel), en = (k: number) => { const q = plantaDe(s.p, k); return [...q.muros, ...q.aberturas, ...q.ambientes].some(e => e.id === s.sel) }
     const fuera = (c && !tramoEnPiso(c, n, s.p)) || (d && !d.rackId && d.piso !== n) || (!c && !d && en(s.piso) && !en(n))
     return { piso: n, candidatos: null, ...(fuera ? { sel: null, traza: null } : {}) } }),
+  editarPrecio: (key, c) => set(s => { const pr = { ...(s.p.precios ?? {}) }; if (c === null) delete pr[key]; else pr[key] = { ...(pr[key] ?? {}), ...c }; return hist(s, { ...s.p, precios: pr }) }),
+  setDescuento: pct => set(s => hist(s, { ...s.p, descuentoPct: Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0)) })),
+  setRiesgos: r => set(s => hist(s, { ...s.p, riesgos: r })),
+  setPlanDias: (id, d) => set(s => { const pd = { ...(s.p.planDias ?? {}) }; if (d === null || !(d >= 0)) delete pd[id]; else pd[id] = Math.round(d); return hist(s, { ...s.p, planDias: pd }) }),
   select: id => set(x => ({ sel: id, puertoRes: id && id === x.sel ? x.puertoRes : null })), capa: k => set(s => ({ capas: { ...s.capas, [k]: !s.capas[k] } })),
   setExplosion: n => set({ explosion: n }), setNivel: n => set({ nivel: n, foco: null }), setTraza: id => set(x => ({ traza: id, puertoRes: id ? x.puertoRes : null })),
   puertoRes: null, localizarPuerto: pid => { const f = focoPara(get().p, pid, get().explosion, 0.5); if (!f) return false; if (get().rec.on && !get().rec.rack) get().salirRec(); set({ foco: f, puertoRes: pid, vista: '3d' }); return true },

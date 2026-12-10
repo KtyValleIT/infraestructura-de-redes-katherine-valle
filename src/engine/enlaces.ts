@@ -1,4 +1,4 @@
-import { cotaPiso } from './alturas'
+import { yDeU } from './alturas'
 import type { Cable, Dispositivo, Proyecto } from './types'
 import { modelo } from './catalog'
 import { conPuertos, esDatos } from './puertos'
@@ -14,8 +14,7 @@ export const enlacesInfra = (p: Proyecto) => p.cables.filter(c => esEnlaceInfra(
 /** Topología base determinista: conmutadores secundarios → núcleo (primer switch, preferentemente P01-SW01) → firewall (si hay) → router; routers adicionales al mismo equipo interno. */
 /** Recorrido vertical del uplink entre dos equipos de rack (depende de su U). Única fuente: también la usa el movimiento de equipos. */
 export function rutaUplink(p: Proyecto, a: Dispositivo, b: Dispositivo): [number, number, number][] {
-  const uy = (d: Dispositivo) => cotaPiso(p, d.piso) + 0.2 + (d.uPos ?? 1) * 0.04445
-  return [[a.x, uy(a), a.z], [b.x, uy(b), b.z]]
+  return [[a.x, yDeU(p, a), a.z], [b.x, yDeU(p, b), b.z]]
 }
 function enlacesBase(p: Proyecto): Cable[] {
   const infra = p.dispositivos.filter(d => esInfraRack(d)), sw = infra.filter(d => cat(d) === 'switch'), rt = infra.filter(d => cat(d) === 'router'), fw = infra.filter(d => cat(d) === 'firewall')

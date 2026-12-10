@@ -7,16 +7,17 @@ import { modelo } from '../engine/catalog'
 import { serializar } from '../engine/persist'
 import Plano2D from './Plano2D'
 import { Pill } from './Paginas'
+import { riesgosDe, nivelRiesgo, etiquetaRiesgo, CAT_RIESGO, MEDIDAS_SEGURIDAD } from '../engine/riesgos'
 import { nombreDe } from "./nombres"
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
-type Sec = 'req' | 'tres' | 'plano' | 'equipos' | 'cableado' | 'energia' | 'red' | 'presupuesto' | 'validacion' | 'supuestos'
-const NOMBRE: Record<Sec, string> = { req: 'Requerimientos y alcance', tres: 'Capturas del modelo 3D', plano: 'Plano 2D', equipos: 'Equipamiento y rack', cableado: 'Cableado', energia: 'Energía, UPS y térmica', red: 'Topología lógica y VLAN', presupuesto: 'Presupuesto', validacion: 'Validación normativa', supuestos: 'Supuestos y limitaciones' }
+type Sec = 'riesgos' | 'req' | 'tres' | 'plano' | 'equipos' | 'cableado' | 'energia' | 'red' | 'presupuesto' | 'validacion' | 'supuestos'
+const NOMBRE: Record<Sec, string> = { riesgos: 'Riesgos y seguridad', req: 'Requerimientos y alcance', tres: 'Capturas del modelo 3D', plano: 'Plano 2D', equipos: 'Equipamiento y rack', cableado: 'Cableado', energia: 'Energía, UPS y térmica', red: 'Topología lógica y VLAN', presupuesto: 'Presupuesto', validacion: 'Validación normativa', supuestos: 'Supuestos y limitaciones' }
 const PRESETS: Record<string, { t: string; s: Sec[]; tecnico: boolean }> = {
   ejecutivo: { t: 'Propuesta ejecutiva', s: ['req', 'tres', 'plano', 'presupuesto', 'supuestos'], tecnico: false },
   tecnico: { t: 'Memoria técnica', s: ['req', 'tres', 'plano', 'equipos', 'cableado', 'energia', 'red', 'validacion', 'supuestos'], tecnico: true },
   auditoria: { t: 'Informe de validación normativa', s: ['req', 'cableado', 'validacion', 'supuestos'], tecnico: true },
   cotizacion: { t: 'Cotización comercial', s: ['equipos', 'presupuesto', 'supuestos'], tecnico: false },
-  integral: { t: 'Informe integral', s: ['req', 'tres', 'plano', 'equipos', 'cableado', 'energia', 'red', 'presupuesto', 'validacion', 'supuestos'], tecnico: true },
+  integral: { t: 'Informe integral', s: ['req', 'tres', 'plano', 'equipos', 'cableado', 'energia', 'red', 'presupuesto', 'riesgos', 'validacion', 'supuestos'], tecnico: true },
 }
 const Pag = ({ n, titulo, children, proy, ver }: { n: string; titulo: string; children: ReactNode; proy: string; ver: string }) =>
   <section className="pagina"><div className="ph"><span>NEXORA · {proy}</span><span>v{ver}</span></div><h2>{n}. {titulo}</h2>{children}</section>
@@ -55,7 +56,9 @@ export default function Informes() {
       <p>Disipación térmica en rack: {m.propioW} W × {BTU_POR_W} = {m.btuh.toFixed(0)} BTU/h. Estimación; no es estudio de climatización.</p></>,
     red: <table><thead><tr><th>VLAN</th><th>Subred</th><th>Gateway</th><th>Hosts</th><th>Requeridos</th><th>Capacidad</th></tr></thead><tbody>{vlans(p).map(v => <tr key={v.vlan}><td>{v.vlan}</td><td>{v.subred}</td><td>{v.gateway}</td><td>{v.hosts}</td><td>{v.requeridos}</td><td>{v.capacidad}</td></tr>)}</tbody></table>,
     presupuesto: <><table><thead><tr><th>Descripción</th><th>Cant.</th><th>P. unit.</th><th>Subtotal</th></tr></thead><tbody>{b.lineas.map((l, i) => <tr key={i}><td>{l.desc}</td><td>{l.cant} {l.unidad}</td><td>{clp(l.unit)}</td><td>{clp(l.sub)}</td></tr>)}</tbody></table>
-      <p>Neto {clp(b.neto)} · IVA 19 % {clp(b.iva)} · <b>Total {clp(b.total)}</b></p><p className="note">Precios estimados, no son cotizaciones oficiales.</p></>,
+      <p>Equipos {clp(b.equipos)} · Materiales {clp(b.materiales)} · Herramientas {clp(b.herramientas)} · Mano de obra {clp(b.manoObra)}{b.descuento ? ` · Descuento −${clp(b.descuento)}` : ''} · Contingencia {clp(b.contingencia)}</p><p>Neto {clp(b.neto)} · IVA 19 % {clp(b.iva)} · <b>Total {clp(b.total)}</b></p><p className="note">Precios referenciales hasta que se editen con proveedor, fuente y fecha; no son cotizaciones oficiales. Las cantidades «estimadas» son reglas o supuestos; las «calculadas» provienen de la geometría del modelo.</p></>,
+    riesgos: <><table><thead><tr><th>Riesgo</th><th>Cat.</th><th>P</th><th>I</th><th>P×I</th><th>Prevención</th><th>Mitigación</th><th>Responsable</th></tr></thead><tbody>{riesgosDe(p).map(x => <tr key={x.id}><td>{x.nombre}</td><td>{CAT_RIESGO[x.categoria]}</td><td>{x.p}</td><td>{x.i}</td><td>{nivelRiesgo(x)} · {etiquetaRiesgo(nivelRiesgo(x))}</td><td>{x.prevencion}</td><td>{x.mitigacion}</td><td>{x.responsable}</td></tr>)}</tbody></table>
+      <p><b>Seguridad laboral:</b> {MEDIDAS_SEGURIDAD.join('; ')}.</p></>,
     validacion: <><p>{r.total} criterios: {r.cumple} cumplen, {r.no} no cumplen, {r.adv} advertencias, {r.pend} pendientes.</p>
       {r.criticos > 0 && <p className="warn">Diseño con {r.criticos} incumplimiento(s) crítico(s): BORRADOR PARA REVISIÓN, no recomendado para implementar.</p>}
       <table><thead><tr><th>Código</th><th>Elemento</th><th>Calculado</th><th>Límite</th><th>Resultado</th>{pre.tecnico && <th>Acción correctiva</th>}</tr></thead><tbody>
