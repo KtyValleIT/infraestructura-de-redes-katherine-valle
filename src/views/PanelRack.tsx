@@ -40,7 +40,7 @@ function Instalar({ p, r, u0 }: { p: Proyecto; r: Rack; u0: number }) {
     <div className="seg" role="group" style={{ margin: '4px 0' }}><button className={tab === 'cat' ? 'on' : ''} onClick={() => setTab('cat')}>Catálogo</button><button className={tab === 'ex' ? 'on' : ''} disabled={!libres.length} title={libres.length ? '' : 'No hay equipos del proyecto sin instalar'} onClick={() => setTab('ex')}>Existente ({libres.length})</button></div>
     {tab === 'cat' ? <select data-testid="inst-modelo" value={mod} onChange={e => setMod(e.target.value)} style={{ width: '100%' }}><option value="">Elegir modelo…</option>{catal.map(x => <option key={x.id} value={x.id}>{x.categoria} · {x.fabricante} {x.modelo} ({x.u} U)</option>)}</select>
       : <select data-testid="inst-existente" value={dev} onChange={e => setDev(e.target.value)} style={{ width: '100%' }}><option value="">Elegir equipo…</option>{libres.map(d => <option key={d.id} value={d.id}>{d.id} · {modelo(d.modeloId).modelo}</option>)}</select>}
-    <label className="note" style={{ display: 'block', margin: '4px 0' }}>U inferior <input data-testid="inst-u" type="number" min={1} max={r.uTotal} value={u} onChange={e => setU(+e.target.value)} style={{ width: 56 }} /></label>
+    <label className="note" style={{ display: 'block', margin: '4px 0' }}>Posición inicial (U) <input data-testid="inst-u" type="number" min={1} max={r.uTotal} value={u} onChange={e => setU(+e.target.value)} style={{ width: 56 }} /></label>
     {m && v && <div style={{ background: '#F9FAFB', borderRadius: 6, padding: 6 }}>
       <F a="Modelo" b={`${m.fabricante} ${m.modelo}`} /><F a="U necesarias" b={m.u} /><F a="Espacio contiguo desde U" b={`${u}: ${bloque} U`} />
       <F a="Profundidad" b={`${m.profundidadMm} mm`} /><F a="Peso" b={`${m.pesoKg} kg`} /><F a="Consumo" b={`${m.consumoW} W${m.poeBudgetW ? ` · PoE ${m.poeBudgetW} W` : ''}`} />
@@ -83,7 +83,7 @@ export function EditarU({ id }: { id: string }) {
   const m = modelo(d.modeloId)
   const aplicar = () => { const u = Math.round(+val); if (u === d.uPos) return; const v = validarColocacion(p, r, d.modeloId, u, d.id); if (!v.ok) { setMsg(v.motivos[0]); setVal(String(d.uPos ?? 1)); return } setMsg(''); moverU(d.id, u) } // una sola acción (un deshacer) al confirmar con Enter o al salir del campo
   return <div className="note" style={{ margin: '6px 0' }}>
-    U inferior <input data-testid="u-numerica" type="number" min={1} max={r.uTotal - m.u + 1} value={val} style={{ width: 56 }} onChange={e => setVal(e.target.value)} onBlur={aplicar} onKeyDown={e => { if (e.key === 'Enter') aplicar() }} /> · ocupa {m.u} U (U{d.uPos}–U{(d.uPos ?? 1) + m.u - 1})
+    Posición inicial (U) <input data-testid="u-numerica" type="number" min={1} max={r.uTotal - m.u + 1} value={val} style={{ width: 56 }} onChange={e => setVal(e.target.value)} onBlur={aplicar} onKeyDown={e => { if (e.key === 'Enter') aplicar() }} /> · ocupa {m.u} U (U{d.uPos}–U{(d.uPos ?? 1) + m.u - 1})
     {msg && <div data-testid="u-error" style={{ color: '#B91C1C' }}>⛔ {msg}</div>}
     <div><button className="btn" data-testid="retirar-rack" disabled={!puedeRetirar(p, d.id)} title={puedeRetirar(p, d.id) ? 'Quita el equipo del rack sin borrarlo del proyecto' : 'Tiene cables: desconéctalos primero'} onClick={() => retirar(d.id)}>Retirar del rack</button></div>
   </div>

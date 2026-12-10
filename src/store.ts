@@ -14,6 +14,7 @@ import { editarParams as editarParamsE, setMaterial as setMaterialE, type Banda,
 import type { ParamsWifiEdit } from './engine/types'
 import { tramoEnPiso } from './engine/vistaPiso'
 import { asignarPuertoDestino } from './engine/puertos'
+import { cambiarConexion as cambiarCxE, renombrarCable as renombrarCableE, type CambioCx } from './engine/reconexion'
 import { editarDireccion as editarDirE, editarRed as editarRedE } from './engine/direccionamiento'
 import { focoPara, type Foco } from './views/foco'
 import { SIN_FALLAS, type Fallas } from './engine/simulacion'
@@ -39,7 +40,7 @@ interface S {
   explosion: number; nivel: number; traza: string | null; presentacion: boolean; paso: number; setPaso: (n: number) => void
   setEsc: (e: Escenario) => void; setVista: (v: Vista) => void; setPiso: (n: number) => void
   select: (id: string | null) => void; capa: (k: keyof S['capas']) => void
-  setExplosion: (n: number) => void; setNivel: (n: number) => void; setTraza: (id: string | null) => void
+  setExplosion: (n: number) => void; setNivel: (n: number) => void; setTraza: (id: string | null) => void; puertoRes: string | null; localizarPuerto: (portId: string) => boolean
   corregirRecorrido: (cableId: string) => void; cambiarModelo: (devId: string, modeloId: string) => void
   togglePresent: () => void
   wifiOp: number; setWifiOp: (n: number) => void
@@ -73,6 +74,7 @@ interface S {
   fallas: Fallas; toggleOff: (id: string) => void; toggleCut: (id: string) => void; setApagon: (v: boolean) => void; limpiarFallas: () => void
   mobTipo: TipoMueble; mobRot: 0 | 90 | 180 | 270; setMobTipo: (t: TipoMueble) => void; mobPrev: { piso: number; x: number; z: number } | null; setMobPrev: (v: { piso: number; x: number; z: number } | null) => void
   regenerarTodoMob: (n: NivelMob) => void; moverMob: (id: string, x: number, z: number) => void; rotarMob: (id: string) => void; quitarMob: (id: string) => void; regenerarMob: (ambId: string) => void; colorMuros: (id: string, color: string | null, alcance: AlcanceColor) => void
+  cambioCx: string | null; setCambioCx: (id: string | null) => void; cambiarConexion: (id: string, c: CambioCx) => string | null; renombrarCable: (id: string, nuevo: string) => string | null
   rec: Rec; setRec: (c: Partial<Rec>) => void; entrarRec: () => void; salirRec: () => void; rackRec: (rackId: string) => void; volverRec: () => void; avisoRec: (t: string) => void
   usarProyecto: (p: Proyecto) => void; guardadoEn: string | null; importar: (txt: string) => boolean; reiniciar: () => void
 }
@@ -93,6 +95,12 @@ export const useStore = create<S>((set, get) => ({
   esc: (ini?.esc as Escenario) ?? escQ, p: ini?.p ?? demoProyecto(escQ), guardadoEn: ini?.guardadoEn ?? null, vista: (qs.get('vista') as Vista) ?? 'resumen', piso: 1, sel: qs.get('sel'),
   capas: { cables: true, wifi: true, etiquetas: false, xray: false, auditoria: false, cielo: true, mobiliario: true }, foco: null,
   modoMuros: 'corte', setModoMuros: m => set({ modoMuros: m }), puertas: {}, togglePuerta: id => set(s => ({ puertas: { ...s.puertas, [id]: !s.puertas[id] } })),
+  cambioCx: null, setCambioCx: id => set({ cambioCx: id }),
+  // Cambio directo de conexión: todo o nada y una sola entrada de deshacer; no toca IP, VLAN ni gateway. Las fallas simuladas (cortes) se conservan porque el cable mantiene su identidad.
+  cambiarConexion: (id, ch) => { const r = cambiarCxE(get().p, id, ch); if (r.error) return r.error; if (r.p === get().p) return null
+    set(s => ({ ...hist(s, r.p), cambioCx: null })); get().avisar(`Conexión ${id} actualizada${r.avisos.length ? '. ' + r.avisos[0] : ''}`, r.avisos.length ? 'warn' : 'ok'); return null },
+  renombrarCable: (id, nuevo) => { const r = renombrarCableE(get().p, id, nuevo); if (r.error) return r.error; if (r.p === get().p) return null; const n = nuevo.trim()
+    set(s => ({ ...hist(s, r.p), sel: s.sel === id ? n : s.sel, cambioCx: s.cambioCx === id ? n : s.cambioCx, fallas: { ...s.fallas, cut: s.fallas.cut.map(x => (x === id ? n : x)) } })); return null },
   rec: REC0, setRec: c => set(s => ({ rec: { ...s.rec, ...c } })), avisoRec: t => set(s => ({ rec: { ...s.rec, aviso: { n: (s.rec.aviso?.n ?? 0) + 1, t } } })),
   // Entrar guarda la configuración a restaurar y deja la escena lista para caminar (muros sólidos, cielo y mobiliario visibles, pisos sin separar); las capas técnicas conservan su estado.
   entrarRec: () => set(s => { if (s.rec.on) return s
@@ -104,9 +112,9 @@ export const useStore = create<S>((set, get) => ({
   // Inspección del rack: se reutiliza la vista de rack existente; la pose del recorrido se conserva fuera del store para volver exactamente al mismo punto.
   rackRec: id => set(s => s.rec.on ? { rec: { ...s.rec, rack: true, pausa: null, apunta: null }, nivel: 4, foco: null, sel: id } : s),
   volverRec: () => set(s => s.rec.on ? { rec: { ...s.rec, rack: false, pausa: 'panel' as const }, nivel: 1, foco: null, sel: null } : s),
-  localizar: id => { const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
+  localizar: id => { if (get().rec.on && !get().rec.rack) get().salirRec(); const f = focoPara(get().p, id, get().explosion); if (!f) return false; set({ foco: f, sel: id, vista: '3d' }); return true }, explosion: +(qs.get('ex') ?? 0), nivel: +(qs.get('nivel') ?? 1), traza: null, presentacion: false, paso: 0, setPaso: n => set({ paso: n }),
   setEsc: e => set({ fallas: SIN_FALLAS, esc: e, p: demoProyecto(e), sel: null, traza: null }),
-  setVista: v => set(s => ({ vista: v, candidatos: null, herramienta: null, ...(s.wifiUI.consulta ? { wifiUI: { ...s.wifiUI, consulta: false } } : {}), ...(s.ping.pick ? { ping: { ...s.ping, pick: '' as const } } : {}) })), // los modos de interacción no sobreviven a un cambio de vista
+  setVista: v => { if (get().rec.on && v !== '3d' && v !== 'rack') get().salirRec() /* ver 2D, topología, etc. desde el recorrido: se vuelve primero a la vista orbital */; set(s => ({ vista: v, candidatos: null, herramienta: null, ...(s.wifiUI.consulta ? { wifiUI: { ...s.wifiUI, consulta: false } } : {}), ...(s.ping.pick ? { ping: { ...s.ping, pick: '' as const } } : {}) })) }, // los modos de interacción no sobreviven a un cambio de vista
   inspUI: ini_ui(), setInspUI: c => set(s => { const u = { ...s.inspUI, ...c, ancho: Math.min(640, Math.max(260, (c.ancho ?? s.inspUI.ancho))) }; try { localStorage.setItem('nexora.insp', JSON.stringify(u)) } catch {} return { inspUI: u } }),
   secs: {}, toggleSec: (k, abierta) => set(s => ({ secs: { ...s.secs, [k]: abierta } })),
   aviso: null, avisar: (t, k = 'ok') => set(s => ({ aviso: { n: (s.aviso?.n ?? 0) + 1, t, k } })),
@@ -114,8 +122,9 @@ export const useStore = create<S>((set, get) => ({
     const c = s.p.cables.find(x => x.id === s.sel), d = s.p.dispositivos.find(x => x.id === s.sel), en = (k: number) => { const q = plantaDe(s.p, k); return [...q.muros, ...q.aberturas, ...q.ambientes].some(e => e.id === s.sel) }
     const fuera = (c && !tramoEnPiso(c, n, s.p)) || (d && !d.rackId && d.piso !== n) || (!c && !d && en(s.piso) && !en(n))
     return { piso: n, candidatos: null, ...(fuera ? { sel: null, traza: null } : {}) } }),
-  select: id => set({ sel: id }), capa: k => set(s => ({ capas: { ...s.capas, [k]: !s.capas[k] } })),
-  setExplosion: n => set({ explosion: n }), setNivel: n => set({ nivel: n, foco: null }), setTraza: id => set({ traza: id }),
+  select: id => set(x => ({ sel: id, puertoRes: id && id === x.sel ? x.puertoRes : null })), capa: k => set(s => ({ capas: { ...s.capas, [k]: !s.capas[k] } })),
+  setExplosion: n => set({ explosion: n }), setNivel: n => set({ nivel: n, foco: null }), setTraza: id => set(x => ({ traza: id, puertoRes: id ? x.puertoRes : null })),
+  puertoRes: null, localizarPuerto: pid => { const f = focoPara(get().p, pid, get().explosion, 0.5); if (!f) return false; if (get().rec.on && !get().rec.rack) get().salirRec(); set({ foco: f, puertoRes: pid, vista: '3d' }); return true },
   corregirRecorrido: id => set(s => {
     const c = s.p.cables.find(x => x.id === id); if (!c) return s
     const a = s.p.dispositivos.find(d => d.id === c.origen)!, b = s.p.dispositivos.find(d => d.id === c.destino)!
@@ -153,7 +162,7 @@ export const useStore = create<S>((set, get) => ({
     set({ conexion: !c.origen ? { ...c, origen: id, pOrigen: undefined, rack: null } : { ...c, destino: id, pDestino: undefined, rack: null } }) },
   confirmarConexion: () => { const s = get(), c = s.conexion; if (!c.origen || !c.destino) return 'Elige el origen y el destino.'
     const r = conectar(s.p, { medio: c.medio, origen: c.origen, destino: c.destino, pOrigen: c.pOrigen, pDestino: c.pDestino }); if (r.error || !r.id) return r.error ?? 'No se pudo conectar.'
-    set(x => ({ ...hist(x, r.p), sel: r.id!, conexion: { ...CONEXION0, medio: c.medio } }))
+    set(x => ({ ...hist(x, r.p), sel: r.id!, herramienta: null, conexion: { ...CONEXION0, medio: c.medio } }))
     const n = r.p.cables.find(k => k.id === r.id)!; get().avisar(`${n.id} conectado: ${n.origen} → ${n.destino}${r.avisos.length ? '. ' + r.avisos[0] : ''}`, r.avisos.length ? 'warn' : 'ok'); return null },
   fijarVias: (id, via) => { const r = fijarViasE(get().p, id, via); if (r.error) return r.error; if (r.p !== get().p) set(s => hist(s, r.p)); return null },
   colocar: (piso, x, z) => set(s => { if (!s.herramienta) return s

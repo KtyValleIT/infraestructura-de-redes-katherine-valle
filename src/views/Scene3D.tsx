@@ -21,6 +21,7 @@ import { espesorVisual, materialDe } from '../engine/wifi'
 import { Cobertura3D } from './Cobertura3D'
 import { Mobiliario3D } from './Mobiliario3D'
 import { Recorrido } from './Recorrido3D'
+import { RutaEd3D } from './RutaEd3D'
 import { camRec } from './camRec'
 import { MuroPieza, Puerta, Ventana, Puesto, PisosAmbiente, CieloRaso, matPiso } from './Arquitectura3D'
 import { Cuerpo, Gabinete, PatchCord, AP3D, Camara3D, ContornoSuelo, RelojLeds, dispPuertos, posPuerto, UH, type EstPuerto } from './Telecom3D'
@@ -56,7 +57,7 @@ function Arrastrar() {
 function Rig() {
   const nivel = useStore(s => s.nivel), foco = useStore(s => s.foco), explosion = useStore(s => (s.nivel >= 4 ? s.explosion : 0)), pSel = useStore(s => (s.nivel >= 5 && idPuerto(s.sel ?? '') ? s.sel : ''))
   const { camera, gl } = useThree(); const c = useRef<any>(null), t = useRef(0), primera = useRef(true)
-  if (typeof location !== 'undefined' && location.search.includes('diag')) (window as any).__gl = gl // ?diag: expone el renderer para medir rendimiento
+  if (typeof location !== 'undefined' && location.search.includes('diag')) (window as any).__gl = gl, (window as any).__cam = camera // ?diag: expone el renderer para medir rendimiento
   const key = foco ? JSON.stringify(foco) : `n${nivel}:${explosion}:${pSel}`
   useEffect(() => { t.current = 0 }, [key])
   const vo = useRef('')
@@ -66,7 +67,7 @@ function Rig() {
     const cv = gl.domElement, ctl = document.querySelector('.ctrl .tb, .ctrl .bar-restaurar') as HTMLElement | null, W = cv.clientWidth, H = cv.clientHeight
     const inset = ctl && H > 200 ? Math.max(0, Math.min(H * 0.45, ctl.getBoundingClientRect().bottom - cv.getBoundingClientRect().top + 6)) : 0, kv = `${W}x${H}:${Math.round(inset)}`
     if (kv !== vo.current && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) { vo.current = kv; const pc = camera as THREE.PerspectiveCamera; if (inset > 1) pc.setViewOffset(W, H, 0, -inset / 2, W, H); else pc.clearViewOffset(); pc.updateProjectionMatrix() }
-    c.current.enabled = !useStore.getState().arrastre && !useStore.getState().rackDrag
+    c.current.enabled = !useStore.getState().arrastre && !useStore.getState().rackDrag && !useStore.getState().rutaDrag
     const n = foco ?? nivelCam(nivel)
     if (primera.current) { primera.current = false; const g = camRec.restaurar; if (g && !useStore.getState().rec.on) { camRec.restaurar = null; camera.position.copy(V3(g.pos)); c.current.target.copy(V3(g.tgt)); c.current.update(); t.current = 99; return } camera.position.copy(V3(n.pos)); c.current.target.copy(V3(n.tgt)); c.current.update(); return } // al salir del recorrido vuelve la cámara orbital guardada
     if (t.current > 1.8) return
@@ -192,13 +193,13 @@ function Cables({ p }: { p: Proyecto }) {
   return <>{bandejas.map((t, i) => <mesh key={`bd${i}`} position={t.ax === 'x' ? [(t.a + t.b) / 2, t.y - 0.05, t.o] : [t.o, t.y - 0.05, (t.a + t.b) / 2]} scale={t.ax === 'x' ? [t.b - t.a, 0.012, 0.16] : [0.16, 0.012, t.b - t.a]} geometry={BANDEJA} material={MAT_BANDEJA} raycast={() => null} />)}{p.cables.filter(c => !capas.auditoria || bad.has(c.id)).filter(c => !ver3d.length || [c.origen, c.destino].every(i => ver3d.includes(p.dispositivos.find(d => d.id === i)?.piso ?? 0))).map(c => {
     const pa = p.dispositivos.find(d => d.id === c.origen)!, pb = p.dispositivos.find(d => d.id === c.destino)!
     const pts = v3(c)
-    const hot = sel === c.id || traza === c.origen || hover === c.id
+    const trz = !!traza && (traza === c.id || traza === c.origen), hot = sel === c.id || trz || hover === c.id, atenuado = !!traza && !trz && sel !== c.id // con un rastreo activo, el resto de los cables se atenúa
     return <group key={c.id}>
-      <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : c.medio === 'power' ? 1.1 : c.medio === 'smf' || c.medio === 'mmf' ? 2 : 1.4} raycast={() => null} {...(c.medio === 'smf' || c.medio === 'mmf' ? { dashed: true, dashSize: 0.28, gapSize: 0.1 } : c.medio === 'power' ? { dashed: true, dashSize: 0.06, gapSize: 0.08 } : {})} />
+      <Line points={pts} color={cableColor(c, bad)} lineWidth={hot ? 5 : bad.has(c.id) ? 3 : c.medio === 'power' ? 1.1 : c.medio === 'smf' || c.medio === 'mmf' ? 2 : 1.4} transparent opacity={atenuado ? 0.13 : 1} raycast={() => null} {...(c.medio === 'smf' || c.medio === 'mmf' ? { dashed: true, dashSize: 0.28, gapSize: 0.1 } : c.medio === 'power' ? { dashed: true, dashSize: 0.06, gapSize: 0.08 } : {})} />
       <Line points={pts} color="#000" transparent opacity={0} depthWrite={false} lineWidth={18} userData={{ cableId: c.id }} {...(soloHerr ? { raycast: () => null } : {})} onClick={e => { e.stopPropagation(); const ids: string[] = []; for (const i of e.intersections) { if (i.object.userData?.dev) break; const k = i.object.userData?.cableId; if (k && !ids.includes(k)) ids.push(k) }
         if (ids.length > 1) useStore.getState().setCandidatos({ x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, ids }); else { useStore.getState().setCandidatos(null); select(c.id) } }} onPointerOver={e => { e.stopPropagation(); setHover(c.id); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHover(null); document.body.style.cursor = '' }} />
-      {sel === c.id && [pts[0], pts[pts.length - 1]].map((q, i) => <mesh key={i} position={q}><sphereGeometry args={[0.2]} /><meshBasicMaterial color={i ? '#2563EB' : '#16A34A'} /></mesh>)}
-      {traza === c.origen && <Pulso pts={pts} />}
+      {(sel === c.id || trz) && [pts[0], pts[pts.length - 1]].map((q, i) => <mesh key={i} position={q}><sphereGeometry args={[0.2]} /><meshBasicMaterial color={i ? '#2563EB' : '#16A34A'} /></mesh>)}
+      {trz && <Pulso pts={pts} />}
     </group>
   })}{herramienta === 'cable' && prev?.ok && prev.cable && <Line points={v3(prev.cable)} color={COLOR[prev.cable.medio]} lineWidth={4} dashed dashSize={0.3} gapSize={0.18} raycast={() => null} />}</>
 }
@@ -247,8 +248,8 @@ function RackUno({ p, r }: { p: Proyecto; r: Proyecto['racks'][0] }) {
 function Equipo({ d, p, sel, mapa, act }: { d: Proyecto['dispositivos'][0]; p: Proyecto; sel: boolean; mapa: Map<string, Cable>; act: Act }) {
   const m = modelo(d.modeloId), { select, fallas } = useStore(), sim = useSim()
   const hovered = useStore(s => s.hover === d.id)
-  const portSel = useStore(s => { const q = idPuerto(s.sel ?? ''); return q && q.dev === d.id ? q.n : 0 }), cerca = useStore(s => s.nivel >= 5) // puerto seleccionado y vista de puertos (numeración)
-  const detalle = useStore(s => s.nivel >= 4 || !!s.foco || s.sel === d.id || !!s.sel?.startsWith(d.id + '-p')) // puertos y LED solo cuando se ven (ahorra cientos de llamadas de dibujo)
+  const portSel = useStore(s => { const q = idPuerto(s.puertoRes ?? '') ?? idPuerto(s.sel ?? ''); return q && q.dev === d.id ? q.n : 0 }), cerca = useStore(s => s.nivel >= 5) // puerto seleccionado y vista de puertos (numeración)
+  const detalle = useStore(s => s.nivel >= 4 || !!s.foco || s.sel === d.id || !!s.sel?.startsWith(d.id + '-p') || !!s.puertoRes?.startsWith(d.id + '-p')) // puertos y LED solo cuando se ven (ahorra cientos de llamadas de dibujo)
   const encendido = sim.infraUp[d.id] ?? !fallas.off.includes(d.id), al = useAlertas()[d.id]; const hh = m.u * UH - 0.004
   const rackEd = useStore(s => s.rackEd), uVis = useStore(s => (s.rackDrag?.id === d.id ? s.rackDrag.u : d.uPos ?? 1)), { camera, gl } = useThree(), controls = useThree(s => s.controls) as any
   const y = 0.05 + (uVis - 1) * UH + hh / 2
@@ -303,7 +304,7 @@ export default function Scene3D() {
     <directionalLight position={[-14, 10, -10]} color="#CFE0FF" intensity={0.45} />{/* relleno frío: luz de cielo entrando por las ventanas; sin sombras (una sola luz para toda la escena) */}
     <mesh position={[huellaDe(p).w / 2, -0.2, huellaDe(p).d / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3), Math.max(120, Math.max(huellaDe(p).w, huellaDe(p).d) * 3)]} /><meshStandardMaterial color="#C4C7CC" roughness={0.95} /></mesh>
     {pisos.map(n => <Piso key={n} n={n} p={p} />)}
-    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><Arrastrar />{caminando ? <Recorrido /> : <Rig />}<RelojLeds />
+    {(!ver3d.length || p.racks.some(r => ver3d.includes(r.piso))) && <Rack p={p} />}<Cables p={p} /><RutaEd3D /><Arrastrar />{caminando ? <Recorrido /> : <Rig />}<RelojLeds />
     <HtmlEstable position={[0, 0, 0]}><span /></HtmlEstable>
   </Canvas>
 }
